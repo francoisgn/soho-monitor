@@ -1,0 +1,13 @@
+# Fixed configuration of scripts/measure-footprint.sh (#104): the same on every run, so that figures taken before and
+# after a change are comparable. No real host, no account, no scan of real folders.
+disk:
+  # 24 h: no periodic scan can start during a run.
+  scan_interval_minutes: 1440
+  categories:
+    - group: Footprint
+      paths: [~/footprint-measure-empty]  # a folder that does not exist
+synology:
+  # Never reached: the script sets SOHO_MONITOR_NAS_DEMO, which plays recorded answers back instead of the NAS.
+  host: nas.example.test
+  user: monitor
+  interval_seconds: 60

@@ -268,6 +268,30 @@ CI: linters on Linux; `swift format lint`, `swift build`, `swift test` and the a
 full-history gitleaks. Coding agents follow [`CLAUDE.md`](CLAUDE.md) / [`AGENTS.md`](AGENTS.md); see also
 [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
 
+### Measuring the footprint
+
+`scripts/measure-footprint.sh` measures the app's CPU the same way before and after a change (target of
+[#103](https://github.com/francoisgn/soho-monitor/issues/103): at most 3 % of one core with the panel visible, about
+0 % hidden). Run it on a Mac, never in CI (no display):
+
+```sh
+scripts/bundle-app.sh                                    # build/SohoMonitor.app
+scripts/measure-footprint.sh --app build/SohoMonitor.app --panel shown --seconds 120 --label before
+scripts/measure-footprint.sh --app build/SohoMonitor.app --panel hidden --label before-hidden
+```
+
+It runs a re-signed copy of the bundle under its own bundle identifier (the installed app's preferences, caches and
+scan lock are not touched), with `config/footprint-measure.yaml` and the NAS demo fixtures, waits `--warmup` seconds,
+then records `--seconds` of CPU time (`ps`), one `top` sample per second and a 10 s `sample`, and quits the copy
+(also on Ctrl-C). `--help` lists the options (`--out`, `--tile-opacity`, `--panel-opacity`...). The summary
+(`build/footprint/<label>/summary.txt`) gives the average CPU % of one core (CPU seconds over wall seconds), the
+`top` mean, median, p95, max, idle wake-ups per second, the machine and its load average.
+
+A `shown` run is a **visible** run only if the screen is unlocked, the display awake and the panel uncovered: an
+occluded panel is not drawn, so the figure would be the idle one. The script reads the lock and display state, and
+treats an average under `--min-visible` (0.2 % by default) as covered; any of these ends with a `warn` and "locked or
+covered" in the summary. Take baselines on an idle, unlocked Mac and note the load average.
+
 ## License
 
 [MIT](LICENSE). The vendored harness files in `.harness/` carry Belayline's own MIT licence
