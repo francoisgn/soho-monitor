@@ -39,7 +39,7 @@ warn() { printf '%swarn%s  %s\n' "$Y" "$N" "$*"; }
 ko() { printf '%sko%s    %s\n' "$R" "$N" "$*" >&2; exit 1; }
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-usage() { sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//' >&2; }
+usage() { sed -n '2,/^# macOS only/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; }
 die_usage() { printf '%sko%s    %s\n\n' "$R" "$N" "$*" >&2; usage; exit 1; }
 
 app="" panel="" seconds=120 warmup=20 label="" out="$ROOT/build/footprint"
@@ -76,6 +76,7 @@ case "$panel" in shown | hidden) ;; *) die_usage "--panel shown|hidden is requir
 for n in "$seconds" "$warmup" "$tile_opacity" "$panel_opacity"; do
   case "$n" in '' | *[!0-9]*) die_usage "not a whole number: '$n'" ;; esac
 done
+seconds=$((10#$seconds)) warmup=$((10#$warmup)) tile_opacity=$((10#$tile_opacity)) panel_opacity=$((10#$panel_opacity))
 [ "$seconds" -ge 2 ] || die_usage "--seconds must be at least 2"
 case "$min_visible" in '' | *[!0-9.]*) die_usage "--min-visible is not a number: '$min_visible'" ;; esac
 [ -f "$config" ] || ko "configuration not found: $config"
@@ -84,8 +85,13 @@ case "$min_visible" in '' | *[!0-9.]*) die_usage "--min-visible is not a number:
 case "$label" in '' | *[!A-Za-z0-9.-]* | .*) die_usage "--label may only use letters, digits, '.' and '-', and not start with '.'" ;; esac
 
 run="$out/$label"
+# Only a folder this script made (marker file) or a missing one is replaced: never an arbitrary --out/--label pair.
+if [ -e "$run" ] && [ ! -f "$run/.footprint-run" ]; then
+  ko "$run exists and is not a previous run: remove it or pick another --label/--out"
+fi
 rm -rf "$run"
 mkdir -p "$run/home/Library/Caches"
+touch "$run/.footprint-run"
 run="$(cd "$run" && pwd)"
 bundle_id="com.francoisgn.soho-monitor.footprint.$label"
 
@@ -110,21 +116,25 @@ display_asleep() {
   system_profiler SPDisplaysDataType 2>/dev/null |
     awk -F': ' '/Display Asleep/ { if ($2 == "Yes") a = 1 } END { print (a ? "yes" : "no") }'
 }
-leftover() { pgrep -f "$copy/Contents/MacOS/SohoMonitor" 2>/dev/null | wc -l | tr -d ' ' || true; }
+# 1 while the process this script launched is alive (by pid: no pattern matching on a path with regex characters).
+leftover() { if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then echo 1; else echo 0; fi; }
+alive() { kill -0 "$pid" 2>/dev/null || ko "the app exited during the run (see $run/app.log)"; }
 cleanup() {
   $stopping && return 0
   stopping=true
   [ -z "$top_pid" ] || kill "$top_pid" 2>/dev/null || true
   [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
-  # Quit politely (SIGTERM above), then insist on whatever is left of this copy only.
+  # Quit politely (SIGTERM above), then insist (SIGKILL) on the process this script launched.
   n=0
   while [ "$(leftover)" -gt 0 ] && [ "$n" -lt 10 ]; do sleep 0.5; n=$((n + 1)); done
-  [ "$(leftover)" -eq 0 ] || pkill -9 -f "$copy/Contents/MacOS/SohoMonitor" 2>/dev/null || true
+  [ "$(leftover)" -eq 0 ] || { kill -9 "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; }
   defaults delete "$bundle_id" >/dev/null 2>&1 || true
   rm -rf "$copy"
 }
 trap cleanup EXIT
-trap 'exit 130' INT TERM
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP QUIT
 
 spin() { # spin <seconds> <text>: waits, with a spinner on a terminal; stops with ko if the app dies
   local i=0 frames='|/-'"\\"
@@ -160,6 +170,7 @@ top_pid=$!
 spin "$seconds" "measuring (panel $panel)"
 wait "$top_pid" || true
 top_pid=""
+alive
 t1="$(cpu_seconds)"
 w1="$(date +%s)"
 { date; ps -o pid,%cpu,time,etime,rss -p "$pid"; } >>"$run/ps.txt"
@@ -168,6 +179,7 @@ w1="$(date +%s)"
 [ "$(display_asleep)" = no ] || asleep=yes
 children="$( (pgrep -P "$pid" || true) | wc -l | tr -d ' ')"
 sample_ok=true
+alive
 [ ! -t 1 ] || printf 'sampling the stacks (10 s)\r'
 sample "$pid" 10 -file "$run/sample.txt" >/dev/null 2>&1 || sample_ok=false
 [ ! -t 1 ] || printf '\033[K'
@@ -185,7 +197,7 @@ awk -v pid="$pid" -v t0="$t0" -v t1="$t1" -v w0="$w0" -v w1="$w1" -v panel="$pan
   -v asleep="$asleep" -v label="$label" -v app="$(basename "$app")" -v version="$version" -v chip="$chip" \
   -v load="$load" -v tile="$tile_opacity" -v popacity="$panel_opacity" -v minvis="$min_visible" \
   -v visible="$visible" -v children="$children" -v left="$left" '
-  $1 == pid { n++; if (n > 1) { m++; v[m] = $2 + 0; sum += $2; idle += $4 } }
+  $1 == pid { n++; if (n > 1) { m++; v[m] = $2 + 0; sum += $2; if (m == 1) idle0 = $4 + 0; idle1 = $4 + 0 } }
   END {
     for (i = 1; i <= m; i++) for (j = i + 1; j <= m; j++) if (v[j] < v[i]) { x = v[i]; v[i] = v[j]; v[j] = x }
     wall = w1 - w0
@@ -201,7 +213,7 @@ awk -v pid="$pid" -v t0="$t0" -v t1="$t1" -v w0="$w0" -v w1="$w1" -v panel="$pan
     if (m > 0) {
       p = int(m * 0.95 + 0.999); if (p < 1) p = 1
       printf "top samples      %d: mean %.2f %%, median %.2f %%, p95 %.2f %%, max %.2f %%, idle wake-ups/s %.1f\n", \
-        m, sum / m, v[int((m + 1) / 2)], v[p], v[m], idle / m
+        m, sum / m, v[int((m + 1) / 2)], v[p], v[m], (m > 1 ? (idle1 - idle0) / (m - 1) : 0)
     } else {
       printf "top samples      none\n"
     }
