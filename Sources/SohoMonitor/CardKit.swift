@@ -198,8 +198,8 @@ struct ThinBar: View {
     var minimumFill: CGFloat = 0
     /// No animation by default: a value that changes every second (CPU, memory) keeps a spring alive, and each of
     /// its frames is a SwiftUI update and a redraw inside the card's glass (audit #103, F1). Bars whose value
-    /// changes rarely (Claude weekly quota, NAS volumes) pass an ease.
-    var animation: Animation?
+    /// changes rarely (Claude weekly quota, NAS volumes) pass `.smooth`.
+    var animation: Animation? = nil
 
     var body: some View {
         GeometryReader { proxy in
