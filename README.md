@@ -27,7 +27,7 @@ planned, see the [issues](https://github.com/francoisgn/soho-monitor/issues).
 |---|---|---|
 | Disk | Usage of the startup volume by configurable groups and categories (YAML), segmented bar, legend, top 3 folders per group, free space thresholds | 🟢 done |
 | System | CPU and memory cards (large figure, thin bar, sparkline of the last 120 samples, chip and core pills, memory pressure and swap) on the desktop panel; GPU, network, busiest processes and menu bar indicators to come | 🔵 in progress |
-| Synology | NAS card: volume usage and health, storage pool and disk health, CPU · RAM · disk activity, temperature and uptime, Docker containers with a status dot, DSM update badge; DSM Web API with a dedicated account, password in the Keychain, per-host TLS policy (system, pinned SHA-256, opt-out), polled only while the panel is shown | 🟢 done |
+| Synology | NAS card: volume usage and health, storage pool and disk health, CPU · RAM · disk activity, temperature and uptime, Docker containers with a status dot, DSM update badge; DSM Web API with a dedicated account, password in the Keychain, per-host TLS policy (system, pinned SHA-256, opt-out), polled only while the panel is on screen | 🟢 done |
 | UniFi | WAN, devices, clients, throughput, through the UniFi Network local integration API | ⚪ planned |
 | Claude | Usage of your Claude plans, one block per Claude Code profile: weekly limit bar, 5-hour session and per-model weekly lines (ring, percent, short reset time), pace colours | 🟢 done |
 
@@ -167,15 +167,17 @@ A second card in the desktop panel, shown when the configuration lists Claude Co
   `claude`** for the data behind `/usage`, with the profile's own login (`CLAUDE_CONFIG_DIR`). No prompt is sent
   (nothing is spent) and the app never reads a token, a credentials file or the Keychain. The figures come from
   your plan's usage on the server, so they include work done elsewhere.
-- **Refresh**: every `claude.refresh_minutes` (default 5) and only while the panel is shown; showing it refreshes at
-  once each profile last tried at least that long ago. One profile at a time, at background priority, 30 s timeout.
+- **Refresh**: every `claude.refresh_minutes` (default 5) and only while the panel is on screen: hidden, fully covered
+  by windows, screen locked or display asleep, no new refresh starts (a helper already running finishes and its
+  result is kept). Back on screen, each profile last tried at least that long ago is refreshed at once, never twice
+  within the interval. One profile at a time, at background priority, 30 s timeout.
 - **Requirements**: Node.js 18.14+ and Claude Code, found in your login shell's `PATH` or in `/opt/homebrew/bin`,
   `/usr/local/bin`, `~/.local/bin`; each profile logged in once (`CLAUDE_CONFIG_DIR=<dir> claude`, then `/login`).
   Building the app needs `npm` (`scripts/bundle-app.sh` installs the helper's pinned dependency from its lockfile).
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `claude.refresh_minutes` | integer, 1–1440 | 5 | Minutes between two refreshes while the panel is shown |
+| `claude.refresh_minutes` | integer, 1–1440 | 5 | Minutes between two refreshes while the panel is on screen |
 | `claude.accounts` | list | none (card off) | Claude Code profiles, shown in this order |
 | `claude.accounts[].label` | string, required | — | Name in the card; unique |
 | `claude.accounts[].config_dir` | string, required | — | The profile's `CLAUDE_CONFIG_DIR` (`~` allowed); unique; a missing directory is a warning and the app does not run Claude Code for it |
@@ -205,8 +207,10 @@ saved password); then it shows the NAS's data:
   render; an API the account may not use is not asked again until the configuration or the password changes. When
   the NAS does not answer, the last data stays dimmed with its age, then "Unreachable"; a refused password brings back
   the setup content with the reason; a changed pinned certificate shows the fingerprint now presented.
-- **Polling**: every `interval_seconds` (at least 60) and only while the panel is shown and the network is up, one
-  request at a time, one login kept between refreshes; backoff up to 10 minutes after failures.
+- **Polling**: every `interval_seconds` (at least 60) and only while the panel is on screen (not hidden, fully
+  covered by windows, screen locked or display asleep; a cycle already running finishes and is kept) and the network
+  is up, one request at a time, one login kept between refreshes, also across off-screen periods; backoff up to 10
+  minutes after failures. Back on screen, a cycle starts at once if one is due.
 - **Demo**: `SOHO_MONITOR_NAS_DEMO=<folder of recorded DSM answers>` plays them back instead of the NAS (no Keychain,
   no network), e.g. the test fixtures, for screenshots.
 
@@ -216,7 +220,7 @@ saved password); then it shows the NAS's data:
 | `synology.port` | integer | 5001 | DSM HTTPS port |
 | `synology.user` | string, required | — | Dedicated DSM account, without 2-factor authentication |
 | `synology.keychain_item` | string | `synology` | Keychain item (service `soho-monitor`) holding its password |
-| `synology.interval_seconds` | integer, 60–86400 | 60 | Seconds between two refreshes while the panel is shown |
+| `synology.interval_seconds` | integer, 60–86400 | 60 | Seconds between two refreshes while the panel is on screen |
 | `synology.sections` | list | all | `storage`, `system`, `update`, `docker`: parts of the card, each with its own calls |
 | `synology.expected_stopped` | list of names | none | Containers stopped on purpose: grey, not flagged |
 | `synology.update_interval_hours` | integer, 1–168 | 6 | Hours between two DSM update checks |
@@ -224,7 +228,7 @@ saved password); then it shows the NAS's data:
 
 ## Architecture
 
-<p align="center"><img src="docs/diagrams/architecture.svg" alt="Architecture: config.yaml (polled every 2 s), the disk-snapshot.json cache, macOS (Mach, sysctl, pressure events), the Node helper and the Synology NAS (DSM Web API over HTTPS, login and polling) feed the five modules of SohoMonitorCore (Config, Disk, System, Claude usage, Synology: NASFetcher with the storage, system, update and Docker parsers, polled only while the panel is visible, demo replay of the test fixtures), a Swift library with no UI; the SwiftUI app's models (AppModel, SystemModel, ClaudeUsageModel, SynologyModel) drive the menu bar extra and the desktop panel (CPU, memory, disk, Claude and NAS cards). Planned: the UniFi module, with secrets in the Keychain and calls only to configured hosts." width="100%"></p>
+<p align="center"><img src="docs/diagrams/architecture.svg" alt="Architecture: config.yaml (polled every 2 s), the disk-snapshot.json cache, macOS (Mach, sysctl, pressure events), the Node helper and the Synology NAS (DSM Web API over HTTPS, login and polling) feed the five modules of SohoMonitorCore (Config, Disk, System, Claude usage, Synology: NASFetcher with the storage, system, update and Docker parsers, polled only while the panel is on screen, demo replay of the test fixtures), a Swift library with no UI; the SwiftUI app's models (AppModel, SystemModel, ClaudeUsageModel, SynologyModel) drive the menu bar extra and the desktop panel (CPU, memory, disk, Claude and NAS cards). Planned: the UniFi module, with secrets in the Keychain and calls only to configured hosts." width="100%"></p>
 <sub>Source: <a href="docs/diagrams/architecture.excalidraw">architecture.excalidraw</a> (excalidraw.com › Open). Diagrams are exported to SVG by
 <code>scripts/export-diagrams.sh</code> (Excalidraw's own export, font embedded).</sub>
 

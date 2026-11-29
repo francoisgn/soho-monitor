@@ -35,11 +35,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let synology = model.synology
         synology.presentSetup = { [weak self] in self?.credentialWindow.show(model: synology) }
+        model.onPanelDemand = { [weak self] demand in self?.system.setDemand(demand.startsWork) }
         model.start()
         system.start()
         let panel = DesktopPanelController(model: model, system: system)
         self.panel = panel
-        panel.onScreenChanged = { [weak self] onScreen in self?.system.setDemand(onScreen) }
+        // The one entry point of the on-screen state: the model turns it, with the toggle, into the demand that the
+        // system cards, Claude and the NAS follow.
+        let model = model
+        panel.onScreenChanged = { onScreen in model.setPanelOnScreen(onScreen) }
         panel.setAlpha(model.panelAlpha)
         panel.setVisible(model.panelVisible)
         observePanelVisibility()

@@ -13,10 +13,17 @@ final class AppModel {
     var panelVisible: Bool {
         didSet {
             UserDefaults.standard.set(panelVisible, forKey: Self.panelVisibleKey)
-            claude.setVisible(panelVisible)
-            synology.setVisible(panelVisible)
+            updatePanelDemand()
         }
     }
+    /// One signal for every module that works for the panel (live sampling, Claude, NAS): the menu toggle and the
+    /// window's on-screen state together. The toggle alone starts nothing; turning it off stops everything at once,
+    /// before the window is even ordered out.
+    @ObservationIgnored private(set) var panelDemand = PanelDemand.off
+    /// Told of every `panelDemand` change, after Claude and the NAS; set by the app delegate for the system cards.
+    @ObservationIgnored var onPanelDemand: ((PanelDemand) -> Void)?
+    /// The panel's window is ordered in and not fully occluded, as `DesktopPanelController` last reported it.
+    @ObservationIgnored private var panelOnScreen = false
     /// How opaque the desktop panel's tiles are, picked in the menu bar menu. A UI preference saved in UserDefaults,
     /// like the panel's visibility and position, not a key of the YAML (which says what to monitor).
     var tileOpacity: TileOpacity {
@@ -38,10 +45,10 @@ final class AppModel {
     var panelOpacityOverridden: Bool {
         panelOpacity.isOverridden(increaseContrast: increaseContrast, reduceTransparency: reduceTransparency)
     }
-    /// The Claude card's state; refreshed only while the panel is visible.
+    /// The Claude card's state; refreshed only while the panel is on screen.
     let claude = ClaudeUsageModel()
     /// The NAS module: configuration, Keychain state (credential window) and the card's data, polled only while the
-    /// panel is visible.
+    /// panel is on screen.
     let synology = SynologyModel()
 
     @ObservationIgnored private let store: SnapshotStore
@@ -78,11 +85,25 @@ final class AppModel {
     func start() {
         snapshot = store.load()
         reloadConfig()
-        claude.setVisible(panelVisible)
-        synology.setVisible(panelVisible)
         schedule()
         watchConfig()
         watchDisplayOptions()
+    }
+
+    /// From `DesktopPanelController`: the window is (or is no longer) on screen. Covered, screen locked and display
+    /// asleep all report it occluded.
+    func setPanelOnScreen(_ onScreen: Bool) {
+        panelOnScreen = onScreen
+        updatePanelDemand()
+    }
+
+    private func updatePanelDemand() {
+        let demand = PanelDemand(shown: panelVisible, visible: panelOnScreen)
+        guard demand != panelDemand else { return }
+        panelDemand = demand
+        claude.setDemand(demand)
+        synology.setDemand(demand)
+        onPanelDemand?(demand)
     }
 
     func rescanNow() {

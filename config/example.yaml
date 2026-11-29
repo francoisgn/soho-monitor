@@ -125,8 +125,9 @@ disk:
 # helper bundled with the app (docs/adr/0001-claude-usage-source.md): it needs Node.js 18.14+ and Claude Code installed, and each profile
 # logged in once (`CLAUDE_CONFIG_DIR=<config_dir> claude`, then /login). No prompt is sent, nothing is spent.
 claude:
-  # Minutes between two refreshes (1 to 1440), only while the desktop panel is shown; showing the panel refreshes at
-  # once each profile last tried at least this long ago.
+  # Minutes between two refreshes (1 to 1440), only while the desktop panel is on screen (not hidden, fully covered,
+  # screen locked or display asleep); back on screen, each profile last tried at least this long ago is refreshed
+  # at once.
   refresh_minutes: 5
   # label        name shown in the card (unique)
   # config_dir   the profile's CLAUDE_CONFIG_DIR (`~` allowed); a missing directory is a warning, and the card
@@ -155,8 +156,9 @@ synology:
   # card, or Test Saved Password in the credential window, reads it and logs in, which brings that prompt.)
   keychain_item: synology
   # Seconds between two refreshes of the NAS card, at least 60 (polling floor for a small NAS). The card is refreshed
-  # only while the desktop panel is shown, with one login kept from one refresh to the next. After failures the wait
-  # doubles up to 10 minutes; a refused login stops polling until the password or this section changes.
+  # only while the desktop panel is on screen (not hidden, fully covered, screen locked or display asleep), with one
+  # login kept from one refresh to the next. After failures the wait doubles up to 10 minutes; a refused login stops
+  # polling until the password or this section changes.
   interval_seconds: 60
   # Parts of the card, each with its own DSM calls (default: all four). Remove one to stop its calls:
   #   storage  volume usage and health, storage pool and disk health (SYNO.Storage.CGI.Storage)

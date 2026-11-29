@@ -5,11 +5,18 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 
 ## Unreleased
 
+### Changed
+
+- Claude and NAS polling follow the panel's on-screen state (#106), like the CPU and memory cards: hidden, fully
+  covered by windows, screen locked or display asleep, no Claude refresh and no NAS cycle starts (one in flight
+  finishes and is kept; hiding the panel from the menu still cancels a Claude helper). Back on screen, what is due is
+  refreshed at once, never twice within its interval.
+
 ### Added
 
 - NAS card (#23, #24, #25, #26, #27): volume usage and health, storage pool and disk health, CPU · RAM · disk
   activity, model, DSM version, temperature and uptime, Docker containers with a status dot (problems first,
-  `expected_stopped`), DSM update badge; one polling cycle per `interval_seconds` while the panel is shown, one
+  `expected_stopped`), DSM update badge; one polling cycle per `interval_seconds` while the panel is on screen, one
   login kept between cycles, a failing section shown as unavailable while the others render, an API refused or
   missing not asked again in the session; new keys `synology.sections`, `synology.expected_stopped`,
   `synology.update_interval_hours`; parsers tested against anonymised answers of a real DSM 7.1.1 NAS;
@@ -36,7 +43,8 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
   `claude` for the plan usage of one profile without sending a prompt (ADR 0001); desktop card per profile with the
   weekly bar, then one line per 5-hour session and per-model weekly limit (ring, percent, short reset time, #78),
   pace colours (green on pace, yellow more than 5 points ahead of the window's elapsed share (#82), red at 90 %,
-  never milder than the server's severity), waiting / problem / stale states; refreshed only while the panel is shown.
+  never milder than the server's severity), waiting / problem / stale states; refreshed only while the panel is on
+  screen.
 - Disk module (#1): YAML configuration (`~/.config/soho-monitor/config.yaml`, example in `config/example.yaml`) with
   validation, line-located errors, live reload and last valid configuration kept; scanner (`du -k -d 1` at background
   QoS, subtraction of earlier categories, top 3 folders per group, partial flag, iOS runtimes from `simctl`, APFS
