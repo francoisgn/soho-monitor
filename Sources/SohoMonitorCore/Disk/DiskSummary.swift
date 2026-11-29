@@ -1,28 +1,5 @@
 import Foundation
 
-/// Byte counts in decimal units (1 GB = 10⁹ bytes), like Finder and System Settings › Storage.
-public enum ByteFormat {
-    public static func short(_ bytes: Int64) -> String {
-        let b = Double(max(0, bytes))
-        // Thresholds on the rounded value: 999.96 GB reads "1.00 TB", never "1000.0 GB".
-        if b >= 999.95e9 { return String(format: "%.2f TB", b / 1e12) }
-        if b >= 999.5e6 { return String(format: "%.1f GB", b / 1e9) }
-        return String(format: "%.0f MB", (b / 1e6).rounded())
-    }
-}
-
-/// "Updated N min ago" style ages.
-public enum RelativeAge {
-    public static func string(from date: Date, now: Date) -> String {
-        let minutes = Int((now.timeIntervalSince(date) / 60).rounded())
-        if minutes < 1 { return "just now" }
-        if minutes < 60 { return "\(minutes) min ago" }
-        let hours = Int((Double(minutes) / 60).rounded())
-        if hours < 48 { return "\(hours) h ago" }
-        return "\(Int((Double(hours) / 24).rounded())) d ago"
-    }
-}
-
 /// Paths as written in the configuration and as shown in the UI.
 public enum PathDisplay {
     /// `/Users/me/Git` → `~/Git`.
@@ -218,18 +195,5 @@ public enum DiskSummary {
     /// Menu bar summary line.
     public static func menuLine(of snapshot: DiskSnapshot) -> String {
         "\(snapshot.volume): \(ByteFormat.short(snapshot.free)) free of \(ByteFormat.short(snapshot.total))"
-    }
-}
-
-/// When the next automatic scan runs.
-public enum ScanSchedule {
-    /// Now without any snapshot or attempt, otherwise one interval after the later of the last snapshot and the last
-    /// attempt (a failed scan waits one interval instead of starting a long `du` pass again at once), and at most one
-    /// interval from now, should the clock have moved backwards.
-    public static func nextScan(lastUpdated: Date?, lastAttempt: Date? = nil, intervalMinutes: Int, now: Date) -> Date {
-        guard let reference = [lastUpdated, lastAttempt].compactMap(\.self).max() else { return now }
-        let interval = TimeInterval(max(1, intervalMinutes) * 60)
-        let due = reference.addingTimeInterval(interval)
-        return min(max(due, now), now.addingTimeInterval(interval))
     }
 }
