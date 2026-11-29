@@ -6,7 +6,7 @@ public struct ClaudeConfig: Sendable, Equatable {
     public static let defaultRefreshMinutes = 5
     public static let disabled = ClaudeConfig(accounts: [])
 
-    /// Minutes between two refreshes while the panel is visible.
+    /// Minutes between two refreshes while the panel is on screen.
     public var refreshMinutes: Int
     /// In the card's order.
     public var accounts: [ClaudeAccount]

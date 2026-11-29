@@ -67,7 +67,9 @@ private actor ClaudeHelper {
         let environment = ProcessInfo.processInfo.environment
         let home = NSHomeDirectory()
         if tools?.node == nil || tools?.claude == nil {
-            tools = await ClaudeTools.resolve(runner: ProcessRunner(), environment: environment, home: home)
+            tools = await Task.detached(priority: .background) {
+                await ClaudeTools.resolve(runner: ProcessRunner(), environment: environment, home: home)
+            }.value
         }
         let script = Bundle.main.url(forResource: "usage", withExtension: "mjs", subdirectory: "claude-usage")
         let provider = ClaudeUsageProvider(
