@@ -1,26 +1,5 @@
 import Foundation
 
-/// The reading of a row, for its colour: the server's `severity`, raised by the client's pace reading
-/// (`UsageLimit.reading(now:)`, ADR 0001, amended by #78).
-public enum UsageSeverity: String, Sendable, Equatable, Comparable {
-    case normal, warning, critical
-
-    /// An unknown or missing value is shown as normal: a new server grade must not turn the card red.
-    public init(server: String?) {
-        self = server.flatMap(UsageSeverity.init(rawValue:)) ?? .normal
-    }
-
-    private var rank: Int {
-        switch self {
-        case .normal: 0
-        case .warning: 1
-        case .critical: 2
-        }
-    }
-
-    public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rank < rhs.rank }
-}
-
 /// Window lengths per row kind, **inferred**: a `limits[]` row has no length field, and the server sends `resets_at`
 /// only, so a window starts one length before it. Basis: `sdk.d.ts` of `@anthropic-ai/claude-agent-sdk` 0.3.332 (the
 /// pinned version): `usage_EXPERIMENTAL_…` returns "plan rate-limit utilization windows (5-hour, 7-day, per-model)",
@@ -214,7 +193,7 @@ public enum ClaudeUsageParser {
         let percent = number.doubleValue
         guard percent.isFinite else { return nil }
         return UsageLimit(
-            percent: percent, severity: UsageSeverity(server: row["severity"] as? String),
+            percent: percent, severity: MetricLevel(server: row["severity"] as? String),
             resetsAt: (row["resets_at"] as? String).flatMap(date(_:)))
     }
 
@@ -288,14 +267,13 @@ public enum ResetFormat {
     private static func parts(_ date: Date, now: Date) -> (days: Int, hours: Int, minutes: Int)? {
         let seconds = date.timeIntervalSince(now)
         guard seconds > 0 else { return nil }
-        let total = max(1, Int((seconds / 60).rounded(.up)))
-        let hours = total / 60
-        return (hours / 24, hours % 24, total % 60)
+        let split = DurationParts(minutes: max(1, Int((seconds / 60).rounded(.up))))
+        return (split.days, split.hours, split.minutes)
     }
 
     /// Whole percent, rounded: `83%`.
     public static func percent(_ value: Double) -> String {
-        "\(Int(value.rounded()))%"
+        PercentFormat.value(value)
     }
 }
 
@@ -315,6 +293,7 @@ public enum UsageText {
             case .warning: ", above pace"
             case .critical: ", critical"
             }
-        return "\(title), \(Int(limit.percent.rounded())) %\(pace), \(ResetFormat.spoken(limit.resetsAt, now: now))"
+        return
+            "\(title), \(PercentFormat.rounded(limit.percent)) %\(pace), \(ResetFormat.spoken(limit.resetsAt, now: now))"
     }
 }

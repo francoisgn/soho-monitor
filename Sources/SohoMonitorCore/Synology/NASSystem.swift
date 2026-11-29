@@ -154,13 +154,10 @@ public enum NASFormat {
 
     /// "77 d 8 h", "12 h 30 min", "10 min", "< 1 min".
     public static func uptime(_ seconds: TimeInterval) -> String {
-        let total = Int(max(seconds, 0))
-        let days = total / 86_400
-        let hours = total % 86_400 / 3600
-        let minutes = total % 3600 / 60
-        if days > 0 { return "\(days) d \(hours) h" }
-        if hours > 0 { return "\(hours) h \(minutes) min" }
-        if minutes > 0 { return "\(minutes) min" }
+        let parts = DurationParts(minutes: Int(max(seconds, 0)) / 60)
+        if parts.days > 0 { return "\(parts.days) d \(parts.hours) h" }
+        if parts.hours > 0 { return "\(parts.hours) h \(parts.minutes) min" }
+        if parts.minutes > 0 { return "\(parts.minutes) min" }
         return "< 1 min"
     }
 }

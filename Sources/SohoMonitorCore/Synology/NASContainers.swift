@@ -95,18 +95,11 @@ public struct NASContainerList: Sendable, Equatable {
                 name: name, image: item.image, state: state, expectedStopped: expectedStopped.contains(name))
         }
         let sorted = containers.sorted { left, right in
-            let (l, r) = (rank(left.level), rank(right.level))
-            return l != r ? l > r : left.name.localizedStandardCompare(right.name) == .orderedAscending
+            left.level != right.level
+                ? left.level > right.level
+                : left.name.localizedStandardCompare(right.name) == .orderedAscending
         }
         return NASContainerList(containers: sorted, total: max(list.total ?? containers.count, containers.count))
-    }
-
-    private static func rank(_ level: MetricLevel) -> Int {
-        switch level {
-        case .normal: 0
-        case .warning: 1
-        case .critical: 2
-        }
     }
 
     private struct Response: Decodable {
