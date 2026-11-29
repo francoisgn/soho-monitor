@@ -41,8 +41,9 @@ behind Claude Code's `/usage`, fetched by the **unmodified `claude` binary** wit
   critical at 90 % or more. The 5-point margin was chosen by the operator in #82 (option B) so that a few percent
   used right after a reset stays green. No reset time or an unknown kind: no pace reading. This departs from the
   SDK's "a client never grades a row itself" in one direction only (stricter, never milder than the server).
-- Refresh: every `claude.refresh_minutes` (default 5) while the desktop panel is visible; showing it refreshes at once
-  each profile last tried at least that long ago. One profile at a time, background quality of service, 30 s timeout.
+- Refresh: every `claude.refresh_minutes` (default 5) while the desktop panel is on screen (#106: not hidden, fully
+  covered, screen locked or display asleep; a helper in flight then finishes); back on screen, each profile last
+  tried at least that long ago is refreshed at once. One profile at a time, background quality of service, 30 s timeout.
 
 ### Sample (figures only, from the spike)
 

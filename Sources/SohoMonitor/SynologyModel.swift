@@ -5,7 +5,7 @@ import SohoMonitorCore
 
 /// State of the NAS module: its configuration, whether its password is in the Keychain, and the card's data. Once a
 /// password is saved, a `RemotePoller` runs `NASFetcher` cycles every `interval_seconds`, only while the desktop
-/// panel is visible and the network path is up; everything network runs off the main actor (poller and fetcher are
+/// panel is on screen and the network path is up; everything network runs off the main actor (poller and fetcher are
 /// actors).
 @MainActor @Observable
 final class SynologyModel {
@@ -43,7 +43,7 @@ final class SynologyModel {
     /// Demand changes run one after the other (acquire and release are actor calls).
     @ObservationIgnored private var demandChain: Task<Void, Never>?
     @ObservationIgnored private var held: (poller: RemotePoller<NASSnapshot, ContinuousClock>, token: RemoteDemand)?
-    @ObservationIgnored private var visible = false
+    @ObservationIgnored private var onScreen = false
     @ObservationIgnored private var pathSatisfied = true
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
     /// `SOHO_MONITOR_NAS_DEMO`: a folder of recorded DSM answers played back instead of the NAS (screenshots, demos);
@@ -60,10 +60,14 @@ final class SynologyModel {
         pathMonitor.start(queue: DispatchQueue(label: "soho-monitor.synology.path", qos: .utility))
     }
 
-    /// The desktop panel is shown or hidden: the poller runs only while it is shown.
-    func setVisible(_ visible: Bool) {
-        guard visible != self.visible else { return }
-        self.visible = visible
+    /// The desktop panel's demand: the poller runs only while the panel is on screen. Covered, locked or asleep, the
+    /// demand is released: a cycle in flight finishes and is kept, the DSM session stays open (closed only by a
+    /// rebuild), and the next cycle waits for the panel and for its due time (`RemotePoller`). Hidden from the menu
+    /// does the same, as before.
+    func setDemand(_ demand: PanelDemand) {
+        let onScreen = demand.startsWork
+        guard onScreen != self.onScreen else { return }
+        self.onScreen = onScreen
         updateDemand()
     }
 
@@ -128,10 +132,10 @@ final class SynologyModel {
         if case .ok(let snapshot, _) = state, let trust = snapshot.trust { lastTrust = trust }
     }
 
-    /// Holds a demand on the current poller while the panel is visible; releases the old one (and logs out of its
+    /// Holds a demand on the current poller while the panel is on screen; releases the old one (and logs out of its
     /// session) after a rebuild.
     private func updateDemand(closing old: NASFetcher? = nil) {
-        let want = visible
+        let want = onScreen
         let current = poller
         let previous = demandChain
         demandChain = Task { [weak self] in
@@ -144,8 +148,8 @@ final class SynologyModel {
             if let old { await old.close() }
             if want, self.held == nil, let current {
                 let token = await current.acquire()
-                // Rebuilt or hidden while acquiring: give it back at once.
-                if current === self.poller, self.visible {
+                // Rebuilt or off screen while acquiring: give it back at once.
+                if current === self.poller, self.onScreen {
                     self.held = (current, token)
                 } else {
                     await current.release(token)

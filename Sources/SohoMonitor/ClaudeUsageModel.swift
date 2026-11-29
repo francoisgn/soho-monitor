@@ -2,20 +2,32 @@ import Foundation
 import Observation
 import SohoMonitorCore
 
-/// State of the Claude card: one `ClaudeAccountState` per configured profile. Refreshes only while the desktop panel
-/// is visible, every `refresh_minutes`, one profile at a time; showing the panel refreshes what is due at once. The
-/// decisions (what is due, when to wake, what to forget) are `ClaudeRefreshPlan`'s, tested in the core.
+/// State of the Claude card: one `ClaudeAccountState` per configured profile, mirrored from a `ClaudeRefresher`
+/// (tested in the core). Refreshes only while the desktop panel is on screen (`PanelDemand`), every
+/// `refresh_minutes`, one profile at a time; coming back on screen refreshes what is due at once.
 @MainActor @Observable
 final class ClaudeUsageModel {
     private(set) var config = ClaudeConfig.disabled
     private(set) var states: [ClaudeAccount: ClaudeAccountState] = [:]
     private(set) var isRefreshing = false
 
-    @ObservationIgnored private var visible = false
-    @ObservationIgnored private var loopTask: Task<Void, Never>?
-    /// Incremented at each restart: a cancelled loop that finishes late must not touch the current one's state.
-    @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var tools: ClaudeTools?
+    @ObservationIgnored private let refresher: ClaudeRefresher<ContinuousClock>
+    @ObservationIgnored private var observeTask: Task<Void, Never>?
+    /// Demand and configuration changes reach the refresher in the order they happened (actor calls).
+    @ObservationIgnored private var chain: Task<Void, Never>?
+
+    init() {
+        let helper = ClaudeHelper()
+        refresher = ClaudeRefresher(clock: ContinuousClock(), fetch: { await helper.fetch($0) })
+        let refresher = refresher
+        observeTask = Task { [weak self] in
+            for await snapshot in await refresher.updates() {
+                guard let self else { return }
+                self.states = snapshot.states
+                self.isRefreshing = snapshot.isRefreshing
+            }
+        }
+    }
 
     var isEnabled: Bool { config.isEnabled }
 
@@ -23,68 +35,44 @@ final class ClaudeUsageModel {
         states[account] ?? ClaudeAccountState()
     }
 
-    /// A new configuration: removed profiles are forgotten, new ones are due at once.
+    /// A new configuration: the helper in flight is cancelled, removed profiles are forgotten, new ones are due.
     func apply(_ config: ClaudeConfig) {
         guard config != self.config else { return }
         self.config = config
+        // At once, so the card never shows a removed profile until the refresher answers.
         states = ClaudeRefreshPlan.retained(states, for: config)
-        restartLoop()
+        enqueue { await $0.apply(config) }
     }
 
-    func setVisible(_ visible: Bool) {
-        guard visible != self.visible else { return }
-        self.visible = visible
-        restartLoop()
+    func setDemand(_ demand: PanelDemand) {
+        enqueue { await $0.setDemand(demand) }
     }
 
-    private func restartLoop() {
-        loopTask?.cancel()
-        loopTask = nil
-        generation += 1
-        isRefreshing = false
-        guard visible, config.isEnabled else { return }
-        let generation = generation
-        loopTask = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self else { return }
-                await self.refreshDueAccounts(generation: generation)
-                let wait = ClaudeRefreshPlan.secondsUntilNextDue(config: self.config, states: self.states, now: .now)
-                try? await Task.sleep(for: .seconds(wait))
-            }
+    private func enqueue(_ change: @escaping @Sendable (ClaudeRefresher<ContinuousClock>) async -> Void) {
+        let previous = chain
+        let refresher = refresher
+        chain = Task {
+            await previous?.value
+            await change(refresher)
         }
     }
+}
 
-    private func refreshDueAccounts(generation: Int) async {
-        let due = ClaudeRefreshPlan.due(config: config, states: states, now: .now)
-        guard !due.isEmpty else { return }
-        isRefreshing = true
-        defer { if generation == self.generation { isRefreshing = false } }
-        let provider = await makeProvider()
-        for account in due {
-            guard !Task.isCancelled else { return }
-            let result = await provider.fetch(account)
-            // Cancelled (panel hidden, configuration changed): the helper was stopped, its error is not news.
-            guard !Task.isCancelled, generation == self.generation else { return }
-            // The configuration may have changed while the helper ran: keep only a current profile's result.
-            guard config.accounts.contains(account) else { continue }
-            var state = state(of: account)
-            state.record(result, at: .now)
-            states[account] = state
-        }
-    }
+/// Runs the helper for one profile: looks `node` and `claude` up once, again at the next refresh while one of them
+/// is missing (installed later). An actor, off the main actor.
+private actor ClaudeHelper {
+    private var tools: ClaudeTools?
 
-    /// Looks `node` and `claude` up once; again at the next refresh while one of them is missing (installed later).
-    private func makeProvider() async -> ClaudeUsageProvider {
+    func fetch(_ account: ClaudeAccount) async -> Result<ClaudeUsage, ClaudeUsageProblem> {
         let environment = ProcessInfo.processInfo.environment
         let home = NSHomeDirectory()
         if tools?.node == nil || tools?.claude == nil {
-            tools = await Task.detached(priority: .background) {
-                await ClaudeTools.resolve(runner: ProcessRunner(), environment: environment, home: home)
-            }.value
+            tools = await ClaudeTools.resolve(runner: ProcessRunner(), environment: environment, home: home)
         }
         let script = Bundle.main.url(forResource: "usage", withExtension: "mjs", subdirectory: "claude-usage")
-        return ClaudeUsageProvider(
+        let provider = ClaudeUsageProvider(
             runner: ProcessRunner(), tools: tools ?? ClaudeTools(node: nil, claude: nil, searchPath: []),
             helperScript: script?.path, baseEnvironment: environment, home: home)
+        return await provider.fetch(account)
     }
 }
