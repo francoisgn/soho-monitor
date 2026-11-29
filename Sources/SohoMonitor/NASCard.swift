@@ -178,7 +178,7 @@ private struct VolumeRow: View {
                 Text(volume.name).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).frame(
                     width: 64, alignment: .leading)
             }
-            ThinBar(fraction: volume.usedFraction, tint: tint)
+            ThinBar(fraction: volume.usedFraction, tint: tint, animation: .smooth)
             if let used = volume.used, let total = volume.total {
                 Text("\(ByteFormat.short(Int64(clamping: used))) of \(ByteFormat.short(Int64(clamping: total)))")
                     .font(.system(size: 11, weight: .medium, design: .rounded))

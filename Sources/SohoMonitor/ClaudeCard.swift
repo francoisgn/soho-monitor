@@ -139,7 +139,8 @@ private struct UsageBar: View {
     let now: Date
 
     var body: some View {
-        ThinBar(fraction: limit.fraction, tint: UsageColor.of(limit.reading(now: now)), minimumFill: 4)
+        ThinBar(
+            fraction: limit.fraction, tint: UsageColor.of(limit.reading(now: now)), minimumFill: 4, animation: .smooth)
     }
 }
 

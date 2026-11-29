@@ -196,6 +196,10 @@ struct ThinBar: View {
     var tint: Color
     /// A non-zero fraction is never drawn narrower than this, so a 1 % quota still shows (the Claude card).
     var minimumFill: CGFloat = 0
+    /// No animation by default: a value that changes every second (CPU, memory) keeps a spring alive, and each of
+    /// its frames is a SwiftUI update and a redraw inside the card's glass (audit #103, F1). Bars whose value
+    /// changes rarely (Claude weekly quota, NAS volumes) pass an ease.
+    var animation: Animation?
 
     var body: some View {
         GeometryReader { proxy in
@@ -207,7 +211,7 @@ struct ThinBar: View {
         .frame(height: Self.height)
         .background(Self.track, in: .capsule)
         .clipShape(.capsule)
-        .animation(.smooth, value: fraction)
+        .animation(animation, value: fraction)
     }
 }
 
