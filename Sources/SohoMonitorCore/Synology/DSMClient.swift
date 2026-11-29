@@ -104,12 +104,7 @@ public actor DSMClient {
                     ("query", missing.joined(separator: ",")),
                 ])
             let data = try await send(request, api: "SYNO.API.Info")
-            let found: [String: DSMAPI]
-            do {
-                found = try JSONDecoder().decode(DataEnvelope<[String: DSMAPI]>.self, from: data).data
-            } catch {
-                throw .invalidResponse("SYNO.API.Info: unexpected data")
-            }
+            let found = try DSMEnvelope.data([String: DSMAPI].self, from: data, api: "SYNO.API.Info")
             apis.merge(found) { _, new in new }
         }
         return apis.filter { names.contains($0.key) }
@@ -162,11 +157,7 @@ public actor DSMClient {
         _ api: String, version: Int, method: String, parameters: [String: DSMParameter] = [:], as type: T.Type
     ) async throws(DSMError) -> T {
         let body = try await call(api, version: version, method: method, parameters: parameters)
-        do {
-            return try JSONDecoder().decode(DataEnvelope<T>.self, from: body).data
-        } catch {
-            throw .invalidResponse("\(api) \(method): unexpected data")
-        }
+        return try DSMEnvelope.data(type, from: body, api: "\(api) \(method)")
     }
 
     // MARK: Session
@@ -223,7 +214,7 @@ public actor DSMClient {
             var sid: String
             var synotoken: String?
         }
-        guard let login = try? JSONDecoder().decode(DataEnvelope<LoginData>.self, from: data).data,
+        guard let login = try? DSMEnvelope.data(LoginData.self, from: data, api: "SYNO.API.Auth"),
             !login.sid.isEmpty
         else { throw .invalidResponse("SYNO.API.Auth login: no session id") }
         return Session(sid: login.sid, synoToken: login.synotoken.flatMap { $0.isEmpty ? nil : $0 })
@@ -283,31 +274,12 @@ public actor DSMClient {
             }
         }
         guard response.status == 200 else { throw .invalidResponse("HTTP \(response.status)") }
-        guard let envelope = try? JSONDecoder().decode(Envelope.self, from: response.body) else {
-            throw .invalidResponse("\(api): not JSON")
-        }
-        guard envelope.success else {
-            guard let code = envelope.error?.code else { throw .invalidResponse("\(api): failure without a code") }
-            throw .api(name: api, code: code)
-        }
+        try DSMEnvelope.check(response.body, api: api)
         return response.body
     }
 
     private func url(path: String) -> URL {
         baseURL.appending(path: "webapi").appending(path: path)
-    }
-
-    private struct Envelope: Decodable {
-        struct Failure: Decodable {
-            var code: Int
-        }
-
-        var success: Bool
-        var error: Failure?
-    }
-
-    private struct DataEnvelope<T: Decodable>: Decodable {
-        var data: T
     }
 }
 

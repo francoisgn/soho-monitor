@@ -108,28 +108,6 @@ public enum PartialNote: Sendable, Equatable {
     }
 }
 
-/// Free-space colour of the pill.
-public enum FreeSpaceLevel: Sendable, Equatable {
-    case normal
-    case warning
-    case critical
-
-    public init(free: Int64, total: Int64, warningPercent: Double, criticalPercent: Double) {
-        guard total > 0 else {
-            self = .normal
-            return
-        }
-        let percent = Double(free) / Double(total) * 100
-        if percent < criticalPercent {
-            self = .critical
-        } else if percent < warningPercent {
-            self = .warning
-        } else {
-            self = .normal
-        }
-    }
-}
-
 /// Presentation rules of the card, kept out of SwiftUI so they are tested.
 public enum DiskSummary {
     /// Non-empty groups by size, `macOS` then `Other` last (as in System Settings › Storage).
@@ -147,14 +125,14 @@ public enum DiskSummary {
             if category.partial { byName[category.group]?.partial = true }
             if category.bytes > 0 { byName[category.group]?.items.append(category) }
         }
-        func rank(_ name: String) -> Int {
+        func groupOrder(_ name: String) -> Int {
             name == DiskSnapshot.otherGroup ? 2 : name == DiskSnapshot.macOSGroup ? 1 : 0
         }
         let sorted = order.compactMap { byName[$0] }
             .filter { $0.bytes > 0 }
             .sorted {
-                rank($0.name) != rank($1.name)
-                    ? rank($0.name) < rank($1.name)
+                groupOrder($0.name) != groupOrder($1.name)
+                    ? groupOrder($0.name) < groupOrder($1.name)
                     : $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.name < $1.name
             }
         return sorted.enumerated().map { index, group in

@@ -1,27 +1,5 @@
 import Foundation
 
-/// Colour state of a figure and its bar: normal (metric accent), warning (orange), critical (red).
-public enum MetricLevel: Sendable, Equatable {
-    case normal
-    case warning
-    case critical
-
-    /// Higher is worse. A missing or non-finite value is `normal`: the card shows a dash, not an alarm.
-    public init(fraction: Double?, warning: Double, critical: Double) {
-        guard let fraction, fraction.isFinite else {
-            self = .normal
-            return
-        }
-        if fraction >= critical {
-            self = .critical
-        } else if fraction >= warning {
-            self = .warning
-        } else {
-            self = .normal
-        }
-    }
-}
-
 /// Values shown as a share (0...1) of a bar or a percentage.
 public enum MetricFraction {
     /// Clamped into 0...1; nil for NaN or an infinity, which the card shows as a dash rather than a fake figure.

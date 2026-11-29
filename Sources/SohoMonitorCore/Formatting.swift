@@ -1,35 +1,75 @@
 import Foundation
 
-/// Byte counts in decimal units (1 GB = 10⁹ bytes), like Finder and System Settings › Storage.
+/// Byte counts. Disk sizes are decimal (1 GB = 10⁹ bytes), like Finder and System Settings › Storage; memory sizes are
+/// binary (1 GB = 2³⁰ bytes), so a 16 GiB Mac reads "16.0 GB" as on its spec sheet. Both go through `short(_:base:)`.
 public enum ByteFormat {
+    /// The unit base of a size: what "1 KB" means.
+    public enum Base: Sendable {
+        case decimal
+        case binary
+    }
+
+    /// Decimal, for disks: `999.95 GB` reads "1.00 TB".
     public static func short(_ bytes: Int64) -> String {
-        let b = Double(max(0, bytes))
-        // Thresholds on the rounded value: 999.96 GB reads "1.00 TB", never "1000.0 GB".
-        if b >= 999.95e9 { return String(format: "%.2f TB", b / 1e12) }
-        if b >= 999.5e6 { return String(format: "%.1f GB", b / 1e9) }
-        return String(format: "%.0f MB", (b / 1e6).rounded())
+        short(Double(bytes), base: .decimal)
+    }
+
+    /// Negative sizes read as zero. The thresholds are on the rounded value, so 999.96 GB reads "1.00 TB" and
+    /// 1023.5 MiB reads "1.0 GB", never "1000.0 GB" or "1024 MB". Decimal sizes go up to terabytes with two decimals;
+    /// binary sizes (memory) stop at gigabytes, whole from 99.95 GB on.
+    public static func short(_ bytes: Double, base: Base) -> String {
+        let step: Double = base == .decimal ? 1000 : 1024
+        let megabytes = max(0, bytes) / (step * step)
+        if megabytes < step - 0.5 { return String(format: "%.0f MB", megabytes.rounded()) }
+        let gigabytes = megabytes / step
+        switch base {
+        case .decimal:
+            if gigabytes >= step - 0.05 { return String(format: "%.2f TB", gigabytes / step) }
+        case .binary:
+            if gigabytes >= 99.95 { return String(format: "%.0f GB", gigabytes.rounded()) }
+        }
+        return String(format: "%.1f GB", gigabytes)
     }
 }
 
-/// The large figure of a card.
-public enum PercentFormat {
-    /// `0.234` → "23%"; nil or NaN → "—" (never a fake 0 %).
-    public static func whole(_ fraction: Double?) -> String {
-        guard let fraction, let clamped = MetricFraction.clamped(fraction) else { return "—" }
-        return "\(Int((clamped * 100).rounded()))%"
-    }
-}
-
-/// Memory sizes in binary units (1 GB = 2³⁰ bytes), so a 16 GiB Mac reads "16.0 GB" as on its spec sheet; disk sizes
-/// stay decimal (`ByteFormat`), as Finder shows them.
+/// Memory sizes in binary units (`ByteFormat.Base.binary`).
 public enum MemoryFormat {
     public static func short(_ bytes: UInt64) -> String {
-        let mib = Double(bytes) / 1_048_576
-        // Thresholds on the rounded value: 1023.5 MiB reads "1.0 GB", never "1024 MB".
-        if mib < 1023.5 { return "\(Int(mib.rounded())) MB" }
-        let gib = mib / 1024
-        if gib >= 99.95 { return "\(Int(gib.rounded())) GB" }
-        return String(format: "%.1f GB", gib)
+        ByteFormat.short(Double(bytes), base: .binary)
+    }
+}
+
+/// Percentages, all rounded the same way (half away from zero).
+public enum PercentFormat {
+    /// The large figure of a card: `0.234` → "23%"; nil or NaN → "—" (never a fake 0 %).
+    public static func whole(_ fraction: Double?) -> String {
+        guard let fraction, let clamped = MetricFraction.clamped(fraction) else { return "—" }
+        return value(clamped * 100)
+    }
+
+    /// A percentage value, not a fraction: `83.4` → "83%".
+    public static func value(_ percent: Double) -> String {
+        "\(rounded(percent))%"
+    }
+
+    /// The whole number of a percentage value, for texts that spell the sign their own way.
+    public static func rounded(_ percent: Double) -> Int {
+        Int(percent.rounded())
+    }
+}
+
+/// A length of time split into days, hours and minutes (truncating), the one split behind every duration text.
+public struct DurationParts: Sendable, Equatable {
+    public let days: Int
+    public let hours: Int
+    public let minutes: Int
+
+    /// A negative count reads as zero.
+    public init(minutes total: Int) {
+        let total = max(0, total)
+        days = total / 1440
+        hours = total % 1440 / 60
+        minutes = total % 60
     }
 }
 

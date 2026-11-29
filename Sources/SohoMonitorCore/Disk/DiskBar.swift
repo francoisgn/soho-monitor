@@ -72,7 +72,7 @@ public enum DiskBar {
     public static func share(_ bytes: Int64, of scale: Int64) -> String {
         guard scale > 0, bytes > 0 else { return "0%" }
         let percent = Double(bytes) / Double(scale) * 100
-        return percent < 0.5 ? "<1%" : "\(Int(percent.rounded()))%"
+        return percent < 0.5 ? "<1%" : PercentFormat.value(percent)
     }
 
     /// Hover line of a segment: "Dev · 50.0 GB · 10%". Nil for a group the snapshot no longer has, or no free space
