@@ -7,6 +7,7 @@ import SohoMonitorCore
 final class AppModel {
     let configURL: URL
     private(set) var configState = ConfigState()
+    /// `didSet` does not run in `init`: set the snapshot after init (as `start()` does), or `presentation` stays nil.
     private(set) var snapshot: DiskSnapshot? {
         didSet { presentation = presentationCache.update(snapshot) }
     }

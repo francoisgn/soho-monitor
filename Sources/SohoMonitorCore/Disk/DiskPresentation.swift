@@ -43,6 +43,7 @@ public struct DiskPresentationCache {
 }
 
 /// The bar's segments for one presentation and width, laid out once and shared by drawing and hit testing.
+/// Not thread-safe: used from the main actor only (the card's body and pointer handler).
 public final class BarLayoutCache {
     private var presentation: DiskPresentation?
     private var width = 0.0
