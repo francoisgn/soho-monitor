@@ -69,7 +69,11 @@ A desktop card (above the wallpaper, below every window, on all Spaces) and a me
   Increase Contrast or Reduce Transparency on (System Settings › Accessibility › Display), the panel is shown at 100%
   whatever the choice, and the menu says so. The menu bar menu itself is never faded.
 - **Scan**: every configured path is measured with `du -k -d 1` (one pass gives its size and its direct
-  sub-folders) at background quality of service, every `scan_interval_minutes` (default 30) and on demand. One scan
+  sub-folders) at background quality of service, every `scan_interval_minutes` (default 30) while the desktop panel is
+  on screen, and on demand. When the panel is hidden, fully covered or the screen is locked, scans slow down to once
+  every 6 hours (or `scan_interval_minutes` if longer), so the menu bar's first line is never older than that; a
+  scan in flight is not cancelled. When the panel comes back on screen with a cache older than the interval, one scan
+  starts at once and the card shows the cached figures with their age meanwhile. One scan
   at a time, across processes too (a lock file next to the cache: `--scan` refuses while the app scans, and the
   reverse). A failed scan is retried after one interval, not at once. A full pass of a well-filled home folder takes several minutes. iOS simulator runtimes come from
   `xcrun simctl runtime list -j`; the APFS container size, free space and the macOS volumes from `diskutil`.
@@ -108,7 +112,7 @@ are warnings.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `disk.scan_interval_minutes` | integer, 1–1440 | 30 | Minutes between two automatic scans |
+| `disk.scan_interval_minutes` | integer, 1–1440 | 30 | Minutes between two automatic scans while the panel is on screen (every 6 h at most when it is not) |
 | `disk.free_space.warning_below_percent` | number, 0–100 | 20 | Free space below this share of the disk: orange pill |
 | `disk.free_space.critical_below_percent` | number, 0–100 | 10 | Below this: red pill (must be lower than the warning) |
 | `disk.categories` | list, required | — | Categories, measured in this order |

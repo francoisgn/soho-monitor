@@ -104,6 +104,9 @@ final class AppModel {
         claude.setDemand(demand)
         synology.setDemand(demand)
         onPanelDemand?(demand)
+        // The scan cadence depends on it: coming on screen with a stale cache starts one scan at once, going off
+        // screen stretches the wait. A scan in flight finishes and reschedules itself.
+        if !isScanning { schedule() }
     }
 
     func rescanNow() {
@@ -170,7 +173,7 @@ final class AppModel {
         scheduleTask?.cancel()
         let next = ScanSchedule.nextScan(
             lastUpdated: snapshot?.updated, lastAttempt: lastAttempt, intervalMinutes: disk.scanIntervalMinutes,
-            now: .now)
+            now: .now, demand: panelDemand)
         scheduleTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, next.timeIntervalSinceNow)))
             guard !Task.isCancelled, let self else { return }
@@ -184,7 +187,7 @@ final class AppModel {
         if let cached = store.load(), cached.updated > (snapshot?.updated ?? .distantPast) { snapshot = cached }
         let next = ScanSchedule.nextScan(
             lastUpdated: snapshot?.updated, lastAttempt: lastAttempt, intervalMinutes: disk.scanIntervalMinutes,
-            now: .now)
+            now: .now, demand: panelDemand)
         if next.timeIntervalSinceNow > 1 {
             schedule()
         } else {
@@ -216,7 +219,7 @@ final class AppModel {
             lastScanError = message
         case .alreadyRunning:
             // Another process (`SohoMonitor --scan`) holds the lock. Its result is adopted from the shared cache by
-            // the next automatic scan (`scanIfDue`), one interval from now.
+            // the next automatic scan (`scanIfDue`), one interval (or the slow off-screen cadence) from now.
             lastScanError = "another scan is running (SohoMonitor --scan); its result will be picked up"
         }
         if rescanPending {

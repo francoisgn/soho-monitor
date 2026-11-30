@@ -286,4 +286,51 @@ private func snapshot(_ categories: [CategoryUsage], total: Int64 = 500 * gb, fr
                 lastUpdated: now.addingTimeInterval(-3 * 3600), lastAttempt: now.addingTimeInterval(-5 * 60),
                 intervalMinutes: 30, now: now) == now.addingTimeInterval(25 * 60))
     }
+
+    @Test func onScreenFollowsTheConfiguredInterval() {
+        let last = now.addingTimeInterval(-10 * 60)
+        #expect(
+            ScanSchedule.nextScan(lastUpdated: last, intervalMinutes: 30, now: now, demand: .onScreen)
+                == now.addingTimeInterval(20 * 60))
+    }
+
+    @Test func offScreenWaitsForTheSlowCadenceNotTheInterval() {
+        // Panel hidden or covered for 2 hours with a 30-minute interval: no scan is due (the slow cadence is 6 h).
+        let last = now.addingTimeInterval(-2 * 3600)
+        for demand in [PanelDemand.offScreen, .off] {
+            #expect(
+                ScanSchedule.nextScan(lastUpdated: last, intervalMinutes: 30, now: now, demand: demand)
+                    == now.addingTimeInterval(4 * 3600))
+        }
+    }
+
+    @Test func offScreenScansOnceTheSlowCadenceElapsed() {
+        let last = now.addingTimeInterval(-7 * 3600)
+        #expect(ScanSchedule.nextScan(lastUpdated: last, intervalMinutes: 30, now: now, demand: .offScreen) == now)
+    }
+
+    @Test func comingOnScreenWithAStaleCacheScansNow() {
+        // Same cache age as above: due on screen, not due off screen.
+        let last = now.addingTimeInterval(-2 * 3600)
+        #expect(ScanSchedule.nextScan(lastUpdated: last, intervalMinutes: 30, now: now, demand: .onScreen) == now)
+    }
+
+    @Test func aLongConfiguredIntervalIsNeverShortenedOffScreen() {
+        let last = now.addingTimeInterval(-3600)
+        #expect(
+            ScanSchedule.nextScan(lastUpdated: last, intervalMinutes: 1440, now: now, demand: .offScreen)
+                == now.addingTimeInterval(23 * 3600))
+    }
+
+    @Test func aFailedAttemptOffScreenWaitsTheSlowCadence() {
+        #expect(
+            ScanSchedule.nextScan(
+                lastUpdated: now.addingTimeInterval(-10 * 3600), lastAttempt: now, intervalMinutes: 30, now: now,
+                demand: .offScreen) == now.addingTimeInterval(6 * 3600))
+    }
+
+    @Test func noSnapshotOffScreenScansNow() {
+        // The menu line would otherwise stay empty until the panel is shown.
+        #expect(ScanSchedule.nextScan(lastUpdated: nil, intervalMinutes: 30, now: now, demand: .offScreen) == now)
+    }
 }
