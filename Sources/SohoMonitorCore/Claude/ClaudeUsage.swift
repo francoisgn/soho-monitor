@@ -199,10 +199,9 @@ public enum ClaudeUsageParser {
 
     /// ISO 8601 with or without fractional seconds (the server sends microseconds).
     static func date(_ text: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = fractional.date(from: text) { return date }
-        return ISO8601DateFormatter().date(from: text)
+        // Format styles are Sendable value types, so no shared formatter and no per-date ISO8601DateFormatter (#124).
+        if let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text) { return date }
+        return try? Date.ISO8601FormatStyle().parse(text)
     }
 }
 
