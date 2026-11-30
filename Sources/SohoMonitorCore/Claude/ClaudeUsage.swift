@@ -199,18 +199,10 @@ public enum ClaudeUsageParser {
 
     /// ISO 8601 with or without fractional seconds (the server sends microseconds).
     static func date(_ text: String) -> Date? {
-        if let date = fractionalFormatter.date(from: text) { return date }
-        return plainFormatter.date(from: text)
+        // Format styles are Sendable value types, so no shared formatter and no per-date ISO8601DateFormatter (#124).
+        if let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text) { return date }
+        return try? Date.ISO8601FormatStyle().parse(text)
     }
-
-    // ISO8601DateFormatter is not marked Sendable but is thread-safe once configured (Apple, Data Formatting Guide); building one per date cost ~0.7 ms per parse (#124).
-    // Date.ISO8601FormatStyle was tried and rejected: it truncates microsecond fractions to whole seconds.
-    private nonisolated(unsafe) static let fractionalFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-    private nonisolated(unsafe) static let plainFormatter = ISO8601DateFormatter()
 }
 
 /// What the card knows about one profile: the last good figures, the last problem, when it was last tried.
