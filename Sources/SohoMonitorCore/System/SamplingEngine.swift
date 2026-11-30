@@ -39,56 +39,31 @@ public struct DemandToken: Hashable, Sendable {
 public final class MetricChannel<Value: Sendable>: Sendable {
     public let id: MetricID
 
-    private struct State {
-        var status: MetricStatus<Value> = .loading
-        var history: RingBuffer<Value>
-        var nextObserver = 0
-        var observers: [Int: AsyncStream<MetricStatus<Value>>.Continuation] = [:]
-    }
-
-    private let state: Mutex<State>
+    private let samples: Mutex<RingBuffer<Value>>
+    private let statuses = Broadcast(MetricStatus<Value>.loading)
 
     init(id: MetricID, capacity: Int) {
         self.id = id
-        state = Mutex(State(history: RingBuffer(capacity: capacity)))
+        samples = Mutex(RingBuffer(capacity: capacity))
     }
 
-    public var status: MetricStatus<Value> { state.withLock { $0.status } }
-    public var history: [Value] { state.withLock { $0.history.elements } }
+    public var status: MetricStatus<Value> { statuses.value }
+    public var history: [Value] { samples.withLock { $0.elements } }
 
     /// The current status at once, then every change, until the consumer stops iterating. Only the newest status
     /// is buffered: a slow consumer skips intermediate ones rather than accumulating them.
     public func updates() -> AsyncStream<MetricStatus<Value>> {
-        let (stream, continuation) = AsyncStream.makeStream(
-            of: MetricStatus<Value>.self, bufferingPolicy: .bufferingNewest(1))
-        let id = state.withLock { state in
-            state.nextObserver += 1
-            state.observers[state.nextObserver] = continuation
-            continuation.yield(state.status)
-            return state.nextObserver
-        }
-        continuation.onTermination = { [weak self] _ in
-            self?.state.withLock { _ = $0.observers.removeValue(forKey: id) }
-        }
-        return stream
+        statuses.updates()
     }
 
+    /// The history first, so that a reader woken by the new status finds the value in it.
     func publish(_ value: Value) {
-        update { state in
-            state.history.append(value)
-            state.status = .value(value)
-        }
+        samples.withLock { $0.append(value) }
+        statuses.publish(.value(value))
     }
 
     func fail(_ reason: String) {
-        update { $0.status = .unavailable(reason) }
-    }
-
-    private func update(_ change: (inout State) -> Void) {
-        state.withLock { state in
-            change(&state)
-            for observer in state.observers.values { observer.yield(state.status) }
-        }
+        statuses.publish(.unavailable(reason))
     }
 }
 

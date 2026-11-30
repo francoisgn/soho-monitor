@@ -78,7 +78,8 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
     private let random: @Sendable () -> Double
     private let fetch: @Sendable () async -> Result<Value, RemoteFailure>
 
-    public private(set) var state: RemoteState<Value> = .loading
+    private let states = Broadcast(RemoteState<Value>.loading)
+    public var state: RemoteState<Value> { states.value }
     /// When the next attempt is due; nil: as soon as possible (or never, while stopped or off the network).
     private(set) var nextAttempt: C.Instant?
     private var demand: Set<UInt64> = []
@@ -93,9 +94,7 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
     private var generation = 0
     /// When the last attempt started: a repeated path event never brings the next one closer than an interval.
     private var lastAttempt: C.Instant?
-    private var sleeper: Task<Void, Never>?
-    private var observers: [Int: AsyncStream<RemoteState<Value>>.Continuation] = [:]
-    private var nextObserver = 0
+    private let sleeper: WakeableSleep<C>
 
     public init(
         policy: RemotePollPolicy, clock: C, now: @escaping @Sendable () -> Date = { Date() },
@@ -107,6 +106,7 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
         self.now = now
         self.random = random
         self.fetch = fetch
+        sleeper = WakeableSleep(clock: clock)
     }
 
     /// True while the polling loop runs (something is demanded).
@@ -114,20 +114,7 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
 
     /// The current state at once, then every change.
     public func updates() -> AsyncStream<RemoteState<Value>> {
-        let (stream, continuation) = AsyncStream.makeStream(
-            of: RemoteState<Value>.self, bufferingPolicy: .bufferingNewest(1))
-        nextObserver += 1
-        let id = nextObserver
-        observers[id] = continuation
-        continuation.yield(state)
-        continuation.onTermination = { [weak self] _ in
-            Task { await self?.removeObserver(id) }
-        }
-        return stream
-    }
-
-    private func removeObserver(_ id: Int) {
-        observers[id] = nil
+        states.updates()
     }
 
     /// Starts polling (an attempt at once if one is due) until every demand is released.
@@ -137,7 +124,7 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
         if loop == nil {
             loop = Task { await self.run() }
         } else {
-            sleeper?.cancel()
+            sleeper.wake()
         }
         return RemoteDemand(serial: serial)
     }
@@ -145,7 +132,7 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
     /// Ends one demand; the loop stops (after a request in flight) when none is left. Releasing twice is harmless.
     public func release(_ token: RemoteDemand) {
         guard demand.remove(token.serial) != nil, demand.isEmpty else { return }
-        sleeper?.cancel()
+        sleeper.wake()
     }
 
     /// From `NWPathMonitor`. Unsatisfied: `.unreachable` at once, no request. Satisfied (a new path): one attempt at
@@ -170,7 +157,7 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
             failingSince = since
             publish(.unreachable(since: since, reason: "no network"))
         }
-        sleeper?.cancel()
+        sleeper.wake()
     }
 
     /// The secret or the configuration changed: polling resumes at once with a clean slate.
@@ -181,17 +168,17 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
         failingSince = nil
         nextAttempt = nil
         publish(.loading)
-        sleeper?.cancel()
+        sleeper.wake()
     }
 
     private func run() async {
         while !demand.isEmpty, !Task.isCancelled {
             if !pathSatisfied || stopped {
-                await pause(until: nil)
+                await sleeper.sleep(until: nil)
                 continue
             }
             if let due = nextAttempt, due > clock.now {
-                await pause(until: due)
+                await sleeper.sleep(until: due)
                 continue
             }
             let started = generation
@@ -203,16 +190,6 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
             record(result)
         }
         loop = nil
-    }
-
-    /// Sleeps until `deadline` (nil: until woken), or until an event cancels the sleep.
-    private func pause(until deadline: C.Instant?) async {
-        let clock = clock
-        let wake = deadline ?? clock.now.advanced(by: .seconds(86_400 * 365))
-        let task = Task { _ = try? await clock.sleep(until: wake, tolerance: nil) }
-        sleeper = task
-        await task.value
-        sleeper = nil
     }
 
     private func record(_ result: Result<Value, RemoteFailure>) {
@@ -257,8 +234,7 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
     }
 
     private func publish(_ new: RemoteState<Value>) {
-        state = new
-        for observer in observers.values { observer.yield(new) }
+        states.publish(new)
     }
 }
 
