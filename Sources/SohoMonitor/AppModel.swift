@@ -7,7 +7,13 @@ import SohoMonitorCore
 final class AppModel {
     let configURL: URL
     private(set) var configState = ConfigState()
-    private(set) var snapshot: DiskSnapshot?
+    /// `didSet` does not run in `init`: set the snapshot after init (as `start()` does), or `presentation` stays nil.
+    private(set) var snapshot: DiskSnapshot? {
+        didSet { presentation = presentationCache.update(snapshot) }
+    }
+    /// The disk card's derived data (groups, bar scale, partial note), built once per snapshot, not per card body.
+    private(set) var presentation: DiskPresentation?
+    @ObservationIgnored private var presentationCache = DiskPresentationCache()
     private(set) var isScanning = false
     private(set) var lastScanError: String?
     var panelVisible: Bool {

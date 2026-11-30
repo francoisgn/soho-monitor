@@ -25,14 +25,15 @@ struct DiskCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let snapshot = model.snapshot {
-                let groups = DiskSummary.groups(of: snapshot)
-                let scale = DiskSummary.barScale(of: snapshot, groups: groups)
+            if let presentation = model.presentation {
+                let snapshot = presentation.snapshot
+                let groups = presentation.groups
+                let scale = presentation.scale
                 let hoverText = hovered.flatMap {
                     DiskBar.summary(of: $0, groups: groups, free: snapshot.free, scale: scale)
                 }
                 header(snapshot, hoverText: hoverText, groups: groups)
-                usageRow(snapshot, groups: groups, scale: scale)
+                usageRow(presentation)
                 legend(groups)
                 if let name = openGroup, let group = groups.first(where: { $0.name == name }) {
                     TopFolders(group: group, tops: snapshot.tops.filter { $0.group == name })
@@ -112,9 +113,10 @@ struct DiskCard: View {
     }
 
     /// The thin segmented bar, "used of total" at its end (as the NAS card's volume row).
-    private func usageRow(_ snapshot: DiskSnapshot, groups: [DiskGroup], scale: Int64) -> some View {
-        HStack(spacing: 8) {
-            SegmentedBar(groups: groups, free: snapshot.free, scale: scale, hovered: $hovered)
+    private func usageRow(_ presentation: DiskPresentation) -> some View {
+        let snapshot = presentation.snapshot
+        return HStack(spacing: 8) {
+            SegmentedBar(presentation: presentation, hovered: $hovered)
             Text("\(ByteFormat.short(snapshot.used)) of \(ByteFormat.short(snapshot.total))")
                 .font(.system(size: 11, weight: .medium, design: .rounded))
                 .monospacedDigit()
@@ -135,7 +137,8 @@ struct DiskCard: View {
                 }
                 .onPointer { point in
                     let kind = BarSegment.Kind.group(group.name)
-                    hovered = point != nil ? kind : (hovered == kind ? nil : hovered)
+                    let next = point != nil ? kind : (hovered == kind ? nil : hovered)
+                    if next != hovered { hovered = next }  // a move inside the chip writes nothing
                 }
             }
             if compact.hiddenCount > 0 {
@@ -149,10 +152,8 @@ struct DiskCard: View {
 
     private var footer: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            let home = NSHomeDirectory()
-            let note =
-                model.lastScanError == nil
-                ? model.snapshot.flatMap { DiskSummary.partialNote(of: $0.categories) } : nil
+            let home = homeDirectory
+            let note = model.lastScanError == nil ? model.presentation?.partialNote : nil
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     if model.isScanning {
@@ -184,6 +185,9 @@ struct DiskCard: View {
     }
 }
 
+/// Read once: the home folder does not change while the app runs (it was read in view bodies).
+private let homeDirectory = NSHomeDirectory()
+
 /// Apple system colours, in group order (biggest first); fixed greys for the computed groups.
 enum Palette {
     static let groups: [Color] = [.blue, .orange, .purple, .green, .pink, .cyan, .yellow, .indigo, .teal]
@@ -214,14 +218,17 @@ private struct SegmentedBar: View {
     /// Points above and below the bar that still hover it.
     static let pointerSlop: CGFloat = 5
 
-    let groups: [DiskGroup]
-    let free: Int64
-    let scale: Int64
+    let presentation: DiskPresentation
     @Binding var hovered: BarSegment.Kind?
+    /// Segments laid out once per snapshot and width, shared by drawing and the pointer handler.
+    @State private var layout = BarLayoutCache()
+
+    private var groups: [DiskGroup] { presentation.groups }
+    private var scale: Int64 { presentation.scale }
 
     var body: some View {
         GeometryReader { proxy in
-            let segments = DiskBar.layout(groups: groups, free: free, scale: scale, width: proxy.size.width)
+            let segments = layout.segments(for: presentation, width: proxy.size.width)
             // A hover left over from a group gone after a rescan dims nothing.
             let lit = segments.contains { $0.kind == hovered } ? hovered : nil
             ZStack(alignment: .leading) {
@@ -249,8 +256,12 @@ private struct SegmentedBar: View {
         .overlay {
             GeometryReader { proxy in
                 Color.clear.onPointer { point in
-                    let segments = DiskBar.layout(groups: groups, free: free, scale: scale, width: proxy.size.width)
-                    hovered = point.flatMap { DiskBar.segment(at: $0.x, in: segments)?.kind }
+                    let segments = layout.segments(for: presentation, width: proxy.size.width)
+                    // Written only when the highlighted segment changes, not at every pointer move.
+                    let x = point.map { Double($0.x) }
+                    if case .set(let kind) = DiskBar.hoverUpdate(current: hovered, x: x, segments: segments) {
+                        hovered = kind
+                    }
                 }
             }
         }
@@ -341,7 +352,7 @@ private struct LegendChip: View {
                 if let note = group.note {
                     Text("⚠︎")
                         .foregroundStyle(note.isWarning ? AnyShapeStyle(Palette.warning) : AnyShapeStyle(.secondary))
-                        .help("Partial: " + note.detail(home: NSHomeDirectory()))
+                        .help("Partial: " + note.detail(home: homeDirectory))
                 }
             }
             .font(.system(size: 11.5, weight: .medium))
@@ -386,7 +397,7 @@ private struct TopFolders: View {
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
-                    Text(PathDisplay.abbreviated(top.path, home: NSHomeDirectory()))
+                    Text(PathDisplay.abbreviated(top.path, home: homeDirectory))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
@@ -438,7 +449,7 @@ private struct ConfigProblems: View {
                 if state.errors.count > 4 {
                     Text("… and \(state.errors.count - 4) more").font(.system(size: 10.5)).foregroundStyle(.secondary)
                 }
-                Text(PathDisplay.abbreviated(url.path, home: NSHomeDirectory()))
+                Text(PathDisplay.abbreviated(url.path, home: homeDirectory))
                     .font(.system(size: 10.5)).foregroundStyle(.tertiary)
             }
             .textSelection(.enabled)
