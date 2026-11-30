@@ -14,6 +14,7 @@ struct MissingFixture: Error {
 
 /// Keeps a result alive so that the optimiser cannot drop the call that produced it.
 @inline(never)
+@_optimize(none)
 func blackHole<T>(_ value: T) {
     withExtendedLifetime(value) {}
 }

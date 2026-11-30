@@ -234,7 +234,8 @@ saved password); then it shows the NAS's data:
 
 | Path | Role |
 |---|---|
-| `Package.swift` | Swift package: `SohoMonitorCore` (library), `SohoMonitor` (app), tests |
+| `Package.swift` | Swift package: `SohoMonitorCore` (library), `SohoMonitor` (app), `SohoMonitorBench` (benchmarks), tests |
+| `Sources/SohoMonitorBench/` | Opt-in micro-benchmarks of the hot Core functions (see Micro-benchmarks) |
 | `Sources/SohoMonitorCore/` | Configuration, collectors, models: no UI, unit-tested |
 | `Sources/SohoMonitor/` | SwiftUI app: menu bar extra, desktop panel, cards |
 | `Helpers/claude-usage/` | Node helper of the Claude card (pinned Claude Agent SDK, lockfile), copied into the bundle |
