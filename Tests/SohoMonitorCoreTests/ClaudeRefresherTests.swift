@@ -41,9 +41,12 @@ import Testing
         }
 
         private let state: Mutex<State>
+        /// False: a cancelled call keeps waiting for `answer`, as a helper that does not stop at once would.
+        private let honoursCancellation: Bool
 
-        init(immediate: Outcome? = nil) {
+        init(immediate: Outcome? = nil, honoursCancellation: Bool = true) {
             state = Mutex(State(immediate: immediate))
+            self.honoursCancellation = honoursCancellation
         }
 
         var calls: [ClaudeAccount] { state.withLock { $0.calls } }
@@ -65,7 +68,8 @@ import Testing
                     }
                     if let now { continuation.resume(returning: now) }
                 }
-            } onCancel: {
+            } onCancel: { [honoursCancellation] in
+                guard honoursCancellation else { return }
                 let pending = state.withLock { state -> Pending? in
                     guard let index = state.pending.firstIndex(where: { $0.id == id }) else { return nil }
                     state.cancelled += 1
@@ -293,6 +297,26 @@ import Testing
         await started(fetch, 2)
         #expect(fetch.calls == [work, personal])
         #expect(await refresher.states[work] == nil)
+        await refresher.setDemand(.off)
+    }
+
+    @Test func aLateResultAfterAConfigurationChangeIsDropped() async throws {
+        let fetch = GatedFetch(honoursCancellation: false)
+        let refresher = refresher(fetch)
+        await refresher.apply(ClaudeConfig(refreshMinutes: 5, accounts: [work]))
+        await refresher.setDemand(.onScreen)
+        await started(fetch, 1)
+        // Same profile, another interval: the old loop's helper is still running when the new loop starts its own.
+        await refresher.apply(ClaudeConfig(refreshMinutes: 10, accounts: [work]))
+        await started(fetch, 2)
+        fetch.answer(.success(try usage))
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(await refresher.states[work]?.lastAttempt == nil)
+        #expect(await refresher.isRefreshing)
+        fetch.answer(.failure(.notLoggedIn))
+        await settled()
+        #expect(await refresher.states[work]?.problem == .notLoggedIn)
+        #expect(await refresher.states[work]?.usage == nil)
         await refresher.setDemand(.off)
     }
 

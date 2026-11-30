@@ -24,14 +24,14 @@ public actor ClaudeRefresher<C: Clock> where C.Duration == Duration {
     private var loop: Task<Void, Never>?
     /// Bumped when the loop is cancelled: a cancelled loop that resumes late must not touch the state.
     private var generation = 0
-    private var sleeper: Task<Void, Never>?
-    private var observers: [Int: AsyncStream<Snapshot>.Continuation] = [:]
-    private var nextObserver = 0
+    private let sleeper: WakeableSleep<C>
+    private let snapshots = Broadcast(Snapshot(states: [:], isRefreshing: false))
 
     public init(clock: C, now: @escaping @Sendable () -> Date = { Date() }, fetch: @escaping Fetch) {
         self.clock = clock
         self.now = now
         self.fetch = fetch
+        sleeper = WakeableSleep(clock: clock)
     }
 
     /// True while a loop exists (fetching, or waiting for the next due profile or for the panel).
@@ -39,19 +39,7 @@ public actor ClaudeRefresher<C: Clock> where C.Duration == Duration {
 
     /// The current snapshot at once, then every change.
     public func updates() -> AsyncStream<Snapshot> {
-        let (stream, continuation) = AsyncStream.makeStream(of: Snapshot.self, bufferingPolicy: .bufferingNewest(1))
-        nextObserver += 1
-        let id = nextObserver
-        observers[id] = continuation
-        continuation.yield(snapshot)
-        continuation.onTermination = { [weak self] _ in
-            Task { await self?.removeObserver(id) }
-        }
-        return stream
-    }
-
-    private func removeObserver(_ id: Int) {
-        observers[id] = nil
+        snapshots.updates()
     }
 
     /// A new configuration: the helper in flight is cancelled, removed profiles are forgotten, new ones are due.
@@ -74,7 +62,7 @@ public actor ClaudeRefresher<C: Clock> where C.Duration == Duration {
             cancelLoop()
             publish()
         } else if loop != nil {
-            sleeper?.cancel()
+            sleeper.wake()
         } else if demand.startsWork {
             startLoop()
         }
@@ -84,8 +72,7 @@ public actor ClaudeRefresher<C: Clock> where C.Duration == Duration {
         generation += 1
         loop?.cancel()
         loop = nil
-        sleeper?.cancel()
-        sleeper = nil
+        sleeper.wake()
         isRefreshing = false
     }
 
@@ -99,13 +86,13 @@ public actor ClaudeRefresher<C: Clock> where C.Duration == Duration {
         while generation == self.generation, !Task.isCancelled {
             guard demand.startsWork else {
                 setRefreshing(false)
-                await pause(until: nil)
+                await sleeper.sleep(until: nil)
                 continue
             }
             guard let account = ClaudeRefreshPlan.due(config: config, states: states, now: now()).first else {
                 setRefreshing(false)
                 let wait = ClaudeRefreshPlan.secondsUntilNextDue(config: config, states: states, now: now())
-                await pause(until: clock.now.advanced(by: .seconds(wait)))
+                await sleeper.sleep(until: clock.now.advanced(by: .seconds(wait)))
                 continue
             }
             setRefreshing(true)
@@ -119,27 +106,13 @@ public actor ClaudeRefresher<C: Clock> where C.Duration == Duration {
         }
     }
 
-    /// Sleeps until `deadline` (nil: until woken), or until a demand change cancels the sleep.
-    private func pause(until deadline: C.Instant?) async {
-        let clock = clock
-        let wake = deadline ?? clock.now.advanced(by: .seconds(86_400 * 365))
-        let task = Task { _ = try? await clock.sleep(until: wake, tolerance: nil) }
-        sleeper = task
-        await task.value
-        // A newer loop may have its own sleeper by now: leave it.
-        if sleeper == task { sleeper = nil }
-    }
-
     private func setRefreshing(_ refreshing: Bool) {
         guard refreshing != isRefreshing else { return }
         isRefreshing = refreshing
         publish()
     }
 
-    private var snapshot: Snapshot { Snapshot(states: states, isRefreshing: isRefreshing) }
-
     private func publish() {
-        let snapshot = snapshot
-        for observer in observers.values { observer.yield(snapshot) }
+        snapshots.publish(Snapshot(states: states, isRefreshing: isRefreshing))
     }
 }

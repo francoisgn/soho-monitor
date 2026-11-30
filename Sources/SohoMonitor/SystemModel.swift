@@ -17,17 +17,15 @@ final class SystemModel {
     @ObservationIgnored private let engine = SamplingEngine(clock: ContinuousClock())
     /// Registered for the app's whole life: event driven, it costs nothing while the panel is hidden.
     @ObservationIgnored private let pressure = MemoryPressureMonitor()
-    @ObservationIgnored private var tokens: [DemandToken] = []
-    @ObservationIgnored private var wanted = false
-    @ObservationIgnored private var reconciling = false
+    /// The demand on both metrics; created once the collectors are registered (a demand before that waits for it).
+    @ObservationIgnored private var gate: DemandGate<[DemandToken]>?
+    @ObservationIgnored private var demand = PanelDemand.off
     @ObservationIgnored private var started = false
-    /// Set once the collectors are registered: a demand before that waits for it.
-    @ObservationIgnored private var registered = false
 
     static let cpuID: MetricID = "cpu"
     static let memoryID: MetricID = "memory"
 
-    /// Registers the collectors and mirrors their channels. Sampling starts only with `setDemand(true)`.
+    /// Registers the collectors and mirrors their channels. Sampling starts only with `setDemand(.onScreen)`.
     func start() {
         guard !started else { return }
         started = true
@@ -46,15 +44,19 @@ final class SystemModel {
                 model.memory = status
                 model.memoryHistory = history.map(\.usedFraction)
             }
-            registered = true
-            reconcile()
+            let (engine, cpu, memory) = (engine, Self.cpuID, Self.memoryID)
+            let gate = DemandGate(
+                acquire: { [await engine.acquire(cpu), await engine.acquire(memory)] },
+                release: { tokens in for token in tokens { await engine.release(token) } })
+            self.gate = gate
+            gate.set(demand.startsWork)
         }
     }
 
-    /// True while something on screen shows the system cards.
-    func setDemand(_ on: Bool) {
-        wanted = on
-        reconcile()
+    /// The desktop panel's demand: sampling runs only while the panel is on screen.
+    func setDemand(_ demand: PanelDemand) {
+        self.demand = demand
+        gate?.set(demand.startsWork)
     }
 
     private func mirror<Value: Sendable>(
@@ -66,24 +68,6 @@ final class SystemModel {
                 guard let self else { return }
                 apply(self, status, channel.history)
             }
-        }
-    }
-
-    /// Brings the held tokens in line with `wanted`, one engine call at a time, whatever the order of the toggles.
-    private func reconcile() {
-        guard registered, !reconciling else { return }
-        reconciling = true
-        Task {
-            while tokens.isEmpty == wanted {
-                if wanted {
-                    tokens = [await engine.acquire(Self.cpuID), await engine.acquire(Self.memoryID)]
-                } else {
-                    let held = tokens
-                    tokens = []
-                    for token in held { await engine.release(token) }
-                }
-            }
-            reconciling = false
         }
     }
 }

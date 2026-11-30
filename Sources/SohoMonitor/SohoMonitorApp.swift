@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let synology = model.synology
         synology.presentSetup = { [weak self] in self?.credentialWindow.show(model: synology) }
-        model.onPanelDemand = { [weak self] demand in self?.system.setDemand(demand.startsWork) }
+        model.onPanelDemand = { [weak self] demand in self?.system.setDemand(demand) }
         model.start()
         system.start()
         let panel = DesktopPanelController(model: model, system: system)

@@ -40,9 +40,8 @@ final class SynologyModel {
     /// Bumped at each rebuild: updates from an older poller are dropped.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var observeTask: Task<Void, Never>?
-    /// Demand changes run one after the other (acquire and release are actor calls).
-    @ObservationIgnored private var demandChain: Task<Void, Never>?
-    @ObservationIgnored private var held: (poller: RemotePoller<NASSnapshot, ContinuousClock>, token: RemoteDemand)?
+    /// The demand on the current poller, held while the panel is on screen.
+    @ObservationIgnored private var gate: DemandGate<RemoteDemand>?
     @ObservationIgnored private var onScreen = false
     @ObservationIgnored private var pathSatisfied = true
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
@@ -68,7 +67,7 @@ final class SynologyModel {
         let onScreen = demand.startsWork
         guard onScreen != self.onScreen else { return }
         self.onScreen = onScreen
-        updateDemand()
+        gate?.set(onScreen)
     }
 
     private func setPathSatisfied(_ satisfied: Bool) {
@@ -84,11 +83,11 @@ final class SynologyModel {
         generation += 1
         observeTask?.cancel()
         observeTask = nil
-        let old = fetcher
+        retire(gate, closing: fetcher)
         poller = nil
         fetcher = nil
+        gate = nil
         tlsFailure = nil
-        updateDemand(closing: old)
         guard let config, credentials == .saved else {
             nas = nil
             return
@@ -116,7 +115,9 @@ final class SynologyModel {
                 await self.receive(state, from: fetcher, generation: generation)
             }
         }
-        updateDemand()
+        let gate = DemandGate(acquire: { await poller.acquire() }, release: { await poller.release($0) })
+        self.gate = gate
+        gate.set(onScreen)
     }
 
     private func receive(_ state: RemoteState<NASSnapshot>, from fetcher: NASFetcher, generation: Int) async {
@@ -132,29 +133,13 @@ final class SynologyModel {
         if case .ok(let snapshot, _) = state, let trust = snapshot.trust { lastTrust = trust }
     }
 
-    /// Holds a demand on the current poller while the panel is on screen; releases the old one (and logs out of its
-    /// session) after a rebuild.
-    private func updateDemand(closing old: NASFetcher? = nil) {
-        let want = onScreen
-        let current = poller
-        let previous = demandChain
-        demandChain = Task { [weak self] in
-            await previous?.value
-            guard let self else { return }
-            if let held = self.held, !(want && held.poller === current) {
-                self.held = nil
-                await held.poller.release(held.token)
-            }
-            if let old { await old.close() }
-            if want, self.held == nil, let current {
-                let token = await current.acquire()
-                // Rebuilt or off screen while acquiring: give it back at once.
-                if current === self.poller, self.onScreen {
-                    self.held = (current, token)
-                } else {
-                    await current.release(token)
-                }
-            }
+    /// A replaced poller: its demand is released (a cycle in flight finishes), then its DSM session is closed.
+    private func retire(_ gate: DemandGate<RemoteDemand>?, closing fetcher: NASFetcher?) {
+        guard gate != nil || fetcher != nil else { return }
+        gate?.set(false)
+        Task {
+            await gate?.settled()
+            await fetcher?.close()
         }
     }
 
