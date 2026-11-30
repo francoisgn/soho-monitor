@@ -72,9 +72,12 @@ differently (`setDemand(Bool)` for the system cards, `setDemand(PanelDemand)` fo
 
 - A new scheduled module (UniFi) uses `RemotePoller` + `DemandGate` + `setDemand(PanelDemand)`, with no new
   registry, sleep or reconcile loop.
-- Each primitive is tested once in Core (`BroadcastTests`, `WakeableSleepTests`, `DemandGateTests`); the
-  module tests (`SamplingEngineTests`, `RemotePollerTests`, `ClaudeRefresherTests`, `NASFetcherTests`) are
-  unchanged.
+- Each primitive is tested once in Core (`BroadcastTests`, `WakeableSleepTests`, `DemandGateTests`); no assertion
+  of the module tests (`SamplingEngineTests`, `RemotePollerTests`, `ClaudeRefresherTests`, `NASFetcherTests`)
+  changed (`ClaudeRefresherTests` gains one test: a late result after a configuration change is dropped).
+- `ClaudeUsageModel` keeps a plain chain of actor calls rather than a `DemandGate`: it holds no token, and its
+  demand and configuration changes only need to reach `ClaudeRefresher` in order (the actor makes each call
+  idempotent).
 - The NAS rebuild no longer orders "close the old session" before "acquire the new poller": the two sessions are
   separate (`DSMClient` instances with their own session id), and the old one is still closed only after its
   demand is released.

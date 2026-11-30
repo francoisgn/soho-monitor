@@ -101,6 +101,45 @@ private func eventually(
         await sleeper.value
     }
 
+    /// A loop on an actor whose event (queued on the same actor) arrives right after its last look at its state.
+    actor Loop {
+        let sleep: WakeableSleep<ManualClock>
+        init(clock: ManualClock) { sleep = WakeableSleep(clock: clock) }
+
+        func wakeUp() { sleep.wake() }
+
+        func pauseWithAnEventQueued() async {
+            Task { await self.wakeUp() }
+            await sleep.sleep(until: nil)
+        }
+    }
+
+    @Test func anEventQueuedOnTheLoopsActorAlwaysFindsTheSleepToWake() async {
+        let loop = Loop(clock: clock)
+        for _ in 1...200 {
+            let pause = Task { await loop.pauseWithAnEventQueued() }
+            let woken = await withTaskGroup(of: Bool.self) { group in
+                group.addTask {
+                    await pause.value
+                    return true
+                }
+                group.addTask {
+                    // Lost: wake it from here so that the group (which waits for every child) ends with a failure.
+                    guard (try? await Task.sleep(for: .seconds(1))) != nil else { return true }
+                    await loop.wakeUp()
+                    return false
+                }
+                let first = await group.next() ?? false
+                group.cancelAll()
+                return first
+            }
+            guard woken else {
+                Issue.record("a wake queued on the loop's actor was lost")
+                return
+            }
+        }
+    }
+
     @Test func aWakeWithNobodyAsleepIsNotKept() async {
         let sleep = WakeableSleep(clock: clock)
         sleep.wake()
