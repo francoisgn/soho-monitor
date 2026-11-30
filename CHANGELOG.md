@@ -14,6 +14,8 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 
 ### Added
 
+- `SohoMonitorBench` (#114): opt-in micro-benchmarks of the hot Core functions (`swift run -c release
+  SohoMonitorBench [filter] [--json file]`), no extra dependency, never run by `swift test` or CI.
 - NAS card (#23, #24, #25, #26, #27): volume usage and health, storage pool and disk health, CPU · RAM · disk
   activity, model, DSM version, temperature and uptime, Docker containers with a status dot (problems first,
   `expected_stopped`), DSM update badge; one polling cycle per `interval_seconds` while the panel is on screen, one

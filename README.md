@@ -296,6 +296,23 @@ occluded panel is not drawn, so the figure would be the idle one. The script rea
 treats an average under `--min-visible` (0.2 % by default) as covered; any of these ends with a `warn` and "locked or
 covered" in the summary. Take baselines on an idle, unlocked Mac and note the load average.
 
+### Micro-benchmarks
+
+`SohoMonitorBench` times the hot pure functions of `SohoMonitorCore` (a sampling tick, the system and disk card
+bodies, the `du` parser, `DiskTally.add`, the DSM and Claude decoders, the configuration parser), so that a change
+that makes one slower shows in numbers. It is opt-in and uses no extra dependency: `swift build` compiles it (it
+cannot rot), `swift test` and CI never run it (timings on shared runners are noise).
+
+```sh
+swift run -c release SohoMonitorBench                  # all benchmarks, about 5 s
+swift run -c release SohoMonitorBench Disk             # only the names containing "Disk" (case-insensitive)
+swift run -c release SohoMonitorBench --json out.json  # also write the figures as JSON
+```
+
+One line per benchmark: ns/op (median of 5 rounds), iterations per round. A debug build warns: its figures are
+meaningless. The figures compare two runs on the same machine; they do not replace `scripts/measure-footprint.sh`,
+which measures the app itself (a tick costs about 5 µs of Core code, far below the CPU target).
+
 ## License
 
 [MIT](LICENSE). The vendored harness files in `.harness/` carry Belayline's own MIT licence

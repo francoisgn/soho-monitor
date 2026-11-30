@@ -25,6 +25,7 @@ desktop panel. Configuration: one YAML file (`~/.config/soho-monitor/config.yaml
 |---|---|
 | `Sources/SohoMonitorCore/` | Everything testable: config parsing and validation, collectors, models, formatting. No SwiftUI import |
 | `Sources/SohoMonitor/` | SwiftUI app: `MenuBarExtra`, desktop panel (`NSPanel`), cards, design tokens |
+| `Sources/SohoMonitorBench/` | Opt-in micro-benchmarks of the hot Core functions (`swift run -c release SohoMonitorBench`); built by `swift build`, never run in tests or CI |
 | `Tests/SohoMonitorCoreTests/` | Swift Testing (`import Testing`, `@Test`, `#expect`) |
 | `config/` | Example configuration, documented key by key |
 | `Resources/AppIcon.icon/` | App icon, Icon Composer package (`icon.json` + SVG layers); edit it in Icon Composer |
