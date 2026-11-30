@@ -127,14 +127,13 @@ final class AppModel {
         configState.apply(ConfigFile.load(configURL))
         claude.apply(configState.config.claude)
         synology.apply(configState.config.synology)
-        guard configState.hasValidConfig, ConfigChange.reschedulesDisk(from: previous, to: configState.config) else {
-            return
+        guard configState.hasValidConfig else { return }
+        switch ConfigChange.diskAction(from: previous, to: configState.config, scanning: isScanning) {
+        case .keepRunning: break
+        case .reschedule: schedule()
+        case .rescanNow: rescanNow()
+        case .rescanAfterCurrent: rescanPending = true
         }
-        guard let previous, previous.disk.categories != configState.config.disk.categories else {
-            schedule()  // first valid configuration, or only the interval or thresholds changed
-            return
-        }
-        if isScanning { rescanPending = true } else { rescanNow() }
     }
 
     /// Polls the file's identity every 2 s: it follows a symbolic link (a config kept in a dotfiles repository) and
