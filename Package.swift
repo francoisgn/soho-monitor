@@ -23,6 +23,12 @@ let package = Package(
             name: "SohoMonitor",
             dependencies: ["SohoMonitorCore"]
         ),
+        // Opt-in micro-benchmarks of the hot Core functions (`swift run -c release SohoMonitorBench`). Built with
+        // `swift build` so that it cannot rot; never run by `swift test` or CI. No dependency beyond the Core.
+        .executableTarget(
+            name: "SohoMonitorBench",
+            dependencies: ["SohoMonitorCore"]
+        ),
         .testTarget(
             name: "SohoMonitorCoreTests",
             dependencies: ["SohoMonitorCore"],
