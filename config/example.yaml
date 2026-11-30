@@ -4,8 +4,10 @@
 # panel and the menu, and the last valid configuration stays in use. Unknown keys are reported as warnings.
 
 disk:
-  # Minutes between two automatic scans (1 to 1440). A full pass reads every listed folder with `du` at low
-  # priority and can take several minutes. "Rescan now" in the menu starts one at once.
+  # Minutes between two automatic scans (1 to 1440) while the desktop panel is on screen. A full pass reads every
+  # listed folder with `du` at low priority and can take several minutes. When the panel is hidden, covered or the
+  # screen is locked, scans run only every 6 hours (or this interval if longer); coming back on screen with an older
+  # cache starts one at once. "Rescan now" in the menu always starts one.
   scan_interval_minutes: 30
 
   # Colour of the free-space pill: orange below warning_below_percent, red below critical_below_percent
