@@ -22,9 +22,8 @@ enum ClaudeFixtures {
     }
 
     static func date(_ iso: String) -> Date {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.date(from: iso) ?? ISO8601DateFormatter().date(from: iso) ?? .distantPast
+        (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(iso))
+            ?? (try? Date.ISO8601FormatStyle().parse(iso)) ?? .distantPast
     }
 }
 
@@ -40,7 +39,7 @@ enum ClaudeFixtures {
         #expect(
             usage.session
                 == UsageLimit(
-                    percent: 15, severity: .normal, resetsAt: ClaudeFixtures.date("2026-11-27T12:00:00.174Z"),
+                    percent: 15, severity: .normal, resetsAt: ClaudeFixtures.date("2026-11-27T12:00:00.174192Z"),
                     window: UsageWindow.session))
         #expect(
             usage.weekly
@@ -53,11 +52,31 @@ enum ClaudeFixtures {
         #expect(usage.models.first?.limit.window == UsageWindow.weekly)
     }
 
-    /// Fractional seconds are microseconds in the server's timestamps; the parsed date keeps them to the millisecond.
+    /// Fractional seconds are microseconds in the server's timestamps; the parsed date keeps them in full.
     @Test func readsMicrosecondTimestamps() throws {
         let usage = try parse(ClaudeFixtures.output(ClaudeFixtures.max)).get()
         let reset = try #require(usage.session?.resetsAt)
         #expect(abs(reset.timeIntervalSince(ClaudeFixtures.date("2026-11-27T12:00:00Z")) - 0.174192) < 0.001)
+    }
+
+    /// Every timestamp shape the helper can emit, and shapes it must not turn into a wrong date.
+    @Test(arguments: [
+        ("2026-11-27T12:00:00Z", 1_795_780_800.0),
+        ("2026-11-27T12:00:00.5Z", 1_795_780_800.5),
+        ("2026-11-27T12:00:00.174192Z", 1_795_780_800.174192),
+        ("2026-11-27T12:00:00+00:00", 1_795_780_800.0),
+        ("2026-11-27T12:00:00.174192+00:00", 1_795_780_800.174192),
+        ("2026-11-27T14:00:00+02:00", 1_795_780_800.0),
+        ("2026-11-27T07:00:00.25-05:00", 1_795_780_800.25),
+    ])
+    func parsesTimestampVariants(text: String, epoch: Double) throws {
+        let date = try #require(ClaudeUsageParser.date(text))
+        #expect(abs(date.timeIntervalSince1970 - epoch) < 0.001)
+    }
+
+    @Test(arguments: ["", "not a date", "2026-11-27", "2026-11-27 12:00:00", "2026-13-40T99:00:00Z"])
+    func rejectsMalformedTimestamps(text: String) {
+        #expect(ClaudeUsageParser.date(text) == nil)
     }
 
     @Test func ignoresUnknownKindsFieldsAndBrokenRows() throws {
