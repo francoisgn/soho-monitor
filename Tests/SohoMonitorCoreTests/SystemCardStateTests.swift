@@ -125,7 +125,8 @@ private enum Fixture {
     }
 
     @Test func aFailureWithAnEmptyHistoryLeavesTheLineUnchanged() {
-        var state = MetricCardState(capacity: 120, display: .cpu(.loading, info: Fixture.info))
+        // From a value with no history yet: `hasValue` turns false, but there is no line to hide.
+        var state = MetricCardState(capacity: 120, display: .cpu(.value(Fixture.cpu(0.2)), info: Fixture.info))
         #expect(!state.apply(.cpu(.unavailable("boom"), info: Fixture.info), sample: nil).contains(.line))
     }
 

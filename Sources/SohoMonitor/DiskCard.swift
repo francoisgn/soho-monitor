@@ -481,6 +481,7 @@ struct FlowLayout: Layout {
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        refresh(&cache, subviews: subviews)
         let rows = arrange(width: proposal.width ?? .infinity, sizes: cache.sizes)
         let height = rows.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(0, rows.count - 1))
         let width = rows.map(\.width).max() ?? 0
@@ -488,6 +489,7 @@ struct FlowLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        refresh(&cache, subviews: subviews)
         var y = bounds.minY
         for row in arrange(width: bounds.width, sizes: cache.sizes) {
             var x = bounds.minX
@@ -500,6 +502,11 @@ struct FlowLayout: Layout {
             }
             y += row.height + lineSpacing
         }
+    }
+
+    /// A cache that does not match the subviews (never seen, but indexing it would trap) is measured again.
+    private func refresh(_ cache: inout Cache, subviews: Subviews) {
+        if cache.sizes.count != subviews.count { cache = makeCache(subviews: subviews) }
     }
 
     private struct Row {

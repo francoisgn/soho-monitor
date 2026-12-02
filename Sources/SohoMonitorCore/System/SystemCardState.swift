@@ -186,7 +186,8 @@ public struct MetricCardState: Sendable, Equatable {
         if new.hasValue != display.hasValue, !history.isEmpty { changes.insert(.line) }
         display = new
         if let sample {
-            // In place: the storage was reserved for `capacity` values, dropping the oldest moves the rest.
+            // Storage reserved for `capacity` values; when the app shares this buffer (`MetricCardModel.line`),
+            // the next append copies it: at most `capacity` doubles per tick.
             if history.count == capacity { history.removeFirst() }
             history.append(sample)
             if new.hasValue { changes.insert(.line) }
