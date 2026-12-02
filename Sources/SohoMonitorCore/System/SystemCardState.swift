@@ -207,6 +207,7 @@ public struct SystemCardsState: Sendable, Equatable {
         memory = MetricCardState(capacity: capacity, display: .memory(.loading))
     }
 
+    /// Applies one tick to both cards and returns what changed in each; a nil part changes nothing.
     public mutating func apply(_ sample: SystemSample) -> (
         cpu: MetricCardState.Changes, memory: MetricCardState.Changes
     ) {
