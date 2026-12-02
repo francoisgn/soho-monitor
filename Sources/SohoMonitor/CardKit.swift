@@ -215,7 +215,8 @@ struct ThinBar: View {
     }
 }
 
-/// History line with a soft fill below it. Fewer than two points: a flat baseline, never a crash.
+/// History line with a soft fill below it. Fewer than two points: a flat baseline, never a crash. Drawn by shapes
+/// that get their size at drawing time, without a `GeometryReader` (#107).
 struct Sparkline: View {
     var values: [Double]
     var domain: SparklineScale.Domain = .unit
@@ -227,35 +228,57 @@ struct Sparkline: View {
 
     var body: some View {
         let heights = SparklineScale.normalized(values, domain: domain)
-        GeometryReader { proxy in
-            let size = proxy.size
+        ZStack(alignment: .topLeading) {
             if heights.count >= 2 {
-                let step = size.width / CGFloat(max(1, capacity - 1))
-                let start = size.width - step * CGFloat(heights.count - 1)
-                let points = heights.enumerated().map { index, level in
-                    CGPoint(x: start + step * CGFloat(index), y: size.height * (1 - CGFloat(level)))
-                }
-                Path { path in
-                    path.move(to: CGPoint(x: points[0].x, y: size.height))
-                    for point in points { path.addLine(to: point) }
-                    path.addLine(to: CGPoint(x: points[points.count - 1].x, y: size.height))
-                    path.closeSubpath()
-                }
-                .fill(
-                    LinearGradient(
-                        colors: [tint.opacity(0.35), tint.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-                Path { path in path.addLines(points) }
+                SparklineShape(heights: heights, capacity: capacity, closed: true)
+                    .fill(
+                        LinearGradient(
+                            colors: [tint.opacity(0.35), tint.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                SparklineShape(heights: heights, capacity: capacity, closed: false)
                     .stroke(tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
             } else {
-                Path { path in
-                    path.move(to: CGPoint(x: 0, y: size.height - 0.5))
-                    path.addLine(to: CGPoint(x: size.width, y: size.height - 0.5))
-                }
-                .stroke(.primary.opacity(0.12), lineWidth: 1)
+                SparklineBaseline().stroke(.primary.opacity(0.12), lineWidth: 1)
             }
         }
         .frame(height: height)
         .accessibilityHidden(true)
+    }
+}
+
+/// The history as a line (`closed` false) or as the area under it (`closed` true), right-aligned: the full width
+/// stands for `capacity` points. Needs at least two heights (0...1).
+private struct SparklineShape: Shape {
+    var heights: [Double]
+    var capacity: Int
+    var closed: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let step = rect.width / CGFloat(max(1, capacity - 1))
+        let start = rect.width - step * CGFloat(heights.count - 1)
+        let points = heights.enumerated().map { index, level in
+            CGPoint(x: start + step * CGFloat(index), y: rect.height * (1 - CGFloat(level)))
+        }
+        var path = Path()
+        guard let first = points.first, let last = points.last else { return path }
+        if closed {
+            path.move(to: CGPoint(x: first.x, y: rect.height))
+            for point in points { path.addLine(to: point) }
+            path.addLine(to: CGPoint(x: last.x, y: rect.height))
+            path.closeSubpath()
+        } else {
+            path.addLines(points)
+        }
+        return path
+    }
+}
+
+/// The flat line of a history with fewer than two points.
+private struct SparklineBaseline: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 0, y: rect.height - 0.5))
+        path.addLine(to: CGPoint(x: rect.width, y: rect.height - 0.5))
+        return path
     }
 }
 
