@@ -1,53 +1,78 @@
 import Observation
 import SohoMonitorCore
 
-/// Live CPU and memory state for the cards. Sampling runs in the shared `SamplingEngine` only while the panel is on
-/// screen (`setDemand`); this model mirrors each metric's status and history on the main actor.
+/// What one compact card shows, one observable property per part the card draws separately (header, bar, line,
+/// pills): a part is written only when its value changed (`MetricCardState.apply`), so an update redraws only it.
 @MainActor @Observable
+final class MetricCardModel {
+    private(set) var header: CardHeader
+    private(set) var fraction: Double?
+    private(set) var pills: [CardPill]
+    private(set) var line: [Double]
+
+    init(_ state: MetricCardState) {
+        header = state.display.header
+        fraction = state.display.fraction
+        pills = state.display.pills
+        line = state.line
+    }
+
+    func update(from state: MetricCardState, changes: MetricCardState.Changes) {
+        if changes.contains(.header) { header = state.display.header }
+        if changes.contains(.fraction) { fraction = state.display.fraction }
+        if changes.contains(.pills) { pills = state.display.pills }
+        if changes.contains(.line) { line = state.line }
+    }
+}
+
+/// Live CPU and memory state for the cards. Sampling runs in the shared `SamplingEngine` only while the panel is on
+/// screen (`setDemand`); both metrics are read by one collector, so each tick reaches the cards in one main-actor
+/// turn (#107).
+@MainActor
 final class SystemModel {
     static let historyCapacity = 120
 
-    private(set) var cpu: MetricStatus<CPUUsage> = .loading
-    private(set) var cpuHistory: [Double] = []
-    private(set) var memory: MetricStatus<MemoryReading> = .loading
-    private(set) var memoryHistory: [Double] = []
     /// Chip name and core counts: read once, they do not change.
-    let cpuInfo = CPUInfo.read()
+    let cpuInfo: CPUInfo
+    let cpuCard: MetricCardModel
+    let memoryCard: MetricCardModel
 
-    @ObservationIgnored private let engine = SamplingEngine(clock: ContinuousClock())
+    private var state: SystemCardsState
+    private let engine = SamplingEngine(clock: ContinuousClock())
     /// Registered for the app's whole life: event driven, it costs nothing while the panel is hidden.
-    @ObservationIgnored private let pressure = MemoryPressureMonitor()
-    /// The demand on both metrics; created once the collectors are registered (a demand before that waits for it).
-    @ObservationIgnored private var gate: DemandGate<[DemandToken]>?
-    @ObservationIgnored private var demand = PanelDemand.off
-    @ObservationIgnored private var started = false
+    private let pressure = MemoryPressureMonitor()
+    /// The demand on the metrics; created once the collector is registered (a demand before that waits for it).
+    private var gate: DemandGate<DemandToken>?
+    private var demand = PanelDemand.off
+    private var started = false
 
-    static let cpuID: MetricID = "cpu"
-    static let memoryID: MetricID = "memory"
+    static let systemID: MetricID = "system"
 
-    /// Registers the collectors and mirrors their channels. Sampling starts only with `setDemand(.onScreen)`.
+    init() {
+        let info = CPUInfo.read()
+        let state = SystemCardsState(info: info, capacity: Self.historyCapacity)
+        cpuInfo = info
+        self.state = state
+        cpuCard = MetricCardModel(state.cpu)
+        memoryCard = MetricCardModel(state.memory)
+    }
+
+    /// Registers the collector and mirrors its channel. Sampling starts only with `setDemand(.onScreen)`.
     func start() {
         guard !started else { return }
         started = true
         let pressure = pressure
         Task {
-            let cpuChannel = await engine.register(
-                Self.cpuID, collector: CPUCollector(), capacity: Self.historyCapacity)
-            let memoryChannel = await engine.register(
-                Self.memoryID, collector: MemoryCollector(pressure: { pressure.level }),
-                capacity: Self.historyCapacity)
-            mirror(cpuChannel) { model, status, history in
-                model.cpu = status
-                model.cpuHistory = history.map(\.total)
-            }
-            mirror(memoryChannel) { model, status, history in
-                model.memory = status
-                model.memoryHistory = history.map(\.usedFraction)
-            }
-            let (engine, cpu, memory) = (engine, Self.cpuID, Self.memoryID)
+            // Capacity 1: the cards keep their own history of the shown values (`MetricCardState`).
+            let channel = await engine.register(
+                Self.systemID,
+                collector: SystemCollector(cpu: CPUCollector(), memory: MemoryCollector(pressure: { pressure.level })),
+                capacity: 1)
+            mirror(channel)
+            let (engine, id) = (engine, Self.systemID)
             let gate = DemandGate(
-                acquire: { [await engine.acquire(cpu), await engine.acquire(memory)] },
-                release: { tokens in for token in tokens { await engine.release(token) } })
+                acquire: { await engine.acquire(id) },
+                release: { token in await engine.release(token) })
             self.gate = gate
             gate.set(demand.startsWork)
         }
@@ -59,14 +84,17 @@ final class SystemModel {
         gate?.set(demand.startsWork)
     }
 
-    private func mirror<Value: Sendable>(
-        _ channel: MetricChannel<Value>,
-        apply: @escaping @MainActor (SystemModel, MetricStatus<Value>, [Value]) -> Void
-    ) {
+    private func mirror(_ channel: MetricChannel<SystemSample>) {
         Task { [weak self] in
             for await status in channel.updates() {
                 guard let self else { return }
-                apply(self, status, channel.history)
+                // The collector never throws, and `.loading` is the state the cards start in. Only the newest status
+                // is buffered: if the main actor is held for more than a tick, the skipped reading is missing from
+                // the line too, as it already was from the figure.
+                guard case .value(let sample) = status else { continue }
+                let changes = state.apply(sample)
+                cpuCard.update(from: state.cpu, changes: changes.cpu)
+                memoryCard.update(from: state.memory, changes: changes.memory)
             }
         }
     }

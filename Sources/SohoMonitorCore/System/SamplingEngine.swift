@@ -21,7 +21,7 @@ public enum MetricStatus<Value: Sendable>: Sendable {
 
 extension MetricStatus: Equatable where Value: Equatable {}
 
-/// Name of a registered metric ("cpu", "memory").
+/// Name of a registered metric (the system cards register "system").
 public struct MetricID: Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible {
     public let rawValue: String
     public init(_ rawValue: String) { self.rawValue = rawValue }
