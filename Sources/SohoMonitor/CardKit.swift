@@ -327,8 +327,13 @@ struct PillRow: View {
     static let textClearance: CGFloat = 8
 
     var body: some View {
-        FlowLayout(spacing: 5, lineSpacing: 5) {
-            ForEach(Array(pills.enumerated()), id: \.offset) { _, pill in pill }
+        // One container renders the row's glass capsules together, which Apple recommends for several glass views
+        // (#108, https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views). Spacing 0:
+        // shapes closer than the container's spacing blend into one, and each pill keeps its own outline.
+        GlassEffectContainer(spacing: 0) {
+            FlowLayout(spacing: 5, lineSpacing: 5) {
+                ForEach(Array(pills.enumerated()), id: \.offset) { _, pill in pill }
+            }
         }
     }
 }
