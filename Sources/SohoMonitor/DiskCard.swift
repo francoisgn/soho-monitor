@@ -128,26 +128,23 @@ struct DiskCard: View {
     /// Folded: the biggest groups (and the open one) then a "+N more" chip; unfolded: every group then "Less".
     /// Changes that resize the panel are not animated: an animated window resize of the desktop panel crashed the app
     /// (stack overflow in Auto Layout, reproduced on main by opening a chip).
-    /// The chips share one glass container, spacing 0 so each keeps its own capsule (see `PillRow`, #108).
     private func legend(_ groups: [DiskGroup]) -> some View {
         let compact = DiskSummary.compactLegend(groups, limit: Self.compactLegendCount, keeping: openGroup)
-        return GlassEffectContainer(spacing: 0) {
-            FlowLayout(spacing: 6, lineSpacing: 5) {
-                ForEach(legendExpanded ? groups : compact.shown) { group in
-                    LegendChip(group: group, selected: openGroup == group.name) {
-                        openGroup = openGroup == group.name ? nil : group.name
-                    }
-                    .onPointer { point in
-                        let kind = BarSegment.Kind.group(group.name)
-                        let next = point != nil ? kind : (hovered == kind ? nil : hovered)
-                        if next != hovered { hovered = next }  // a move inside the chip writes nothing
-                    }
+        return FlowLayout(spacing: 6, lineSpacing: 5) {
+            ForEach(legendExpanded ? groups : compact.shown) { group in
+                LegendChip(group: group, selected: openGroup == group.name) {
+                    openGroup = openGroup == group.name ? nil : group.name
                 }
-                if compact.hiddenCount > 0 {
-                    LegendToggle(expanded: legendExpanded, hiddenCount: compact.hiddenCount) {
-                        legendExpanded.toggle()
-                        hovered = nil  // a chip folded away under the pointer sends no exit
-                    }
+                .onPointer { point in
+                    let kind = BarSegment.Kind.group(group.name)
+                    let next = point != nil ? kind : (hovered == kind ? nil : hovered)
+                    if next != hovered { hovered = next }  // a move inside the chip writes nothing
+                }
+            }
+            if compact.hiddenCount > 0 {
+                LegendToggle(expanded: legendExpanded, hiddenCount: compact.hiddenCount) {
+                    legendExpanded.toggle()
+                    hovered = nil  // a chip folded away under the pointer sends no exit
                 }
             }
         }
