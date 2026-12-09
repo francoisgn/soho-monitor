@@ -48,6 +48,13 @@ and every fix costs a run.
 - It says **INCOMPLETE** when a tool is missing, never "green".
 - It has a fast mode (what changed) and a full mode (what CI runs).
 - It writes a readable summary (what ran, what was skipped, why) that the PR reuses.
+- A test step fails when it ran **no test**: a filter that matches nothing (a Swift Testing name without its `()`,
+  a typo in `-only-testing`, `--filter`, `-k`) leaves most runners green. The step runs its command through the
+  zero-tests guard, in the local command and in the workflow alike:
+  `python3 .harness/scripts/tests-ran.py <xcodebuild|swift|pytest|cargo> -- <test command>` (exit 1 when zero tests
+  ran, 2 "could not check" for another runner or an output without counter, shown as `FAILED (exit 2)` by the
+  local command; header of `scripts/tests-ran.py`).
+  To switch it off, call the test command without it.
 - `CLAUDE.md` › Build and tests names it. The pre-commit hook runs its fast part.
 
 The harness seeds a skeleton, `scripts/local-check.sh` (exit codes 0 OK, 1 FAILED, 2 INCOMPLETE; never rewritten by
@@ -94,7 +101,7 @@ the sync), and the skill `/local-check` fills in its steps from the project's wo
    the default branch or installing the relay `harness-relay.yml` on the default branch
    ([ADOPTION](ADOPTION.md#integration-branch-that-is-not-the-default-branch)). Afterwards the session-start hook and
    `harness-sync.sh` (also `--check`) print a 🟠 line ("could not check" if `origin/HEAD` is unknown), and
-   `pr-hygiene.yml` emits a `::warning::` (input `integration-branch`). `"default_branch_check": false` silences
+   `pr-hygiene.yml` emits a `::warning::` (input `integration-branch`; it also warns on a PR to any non-default base that changes a default-branch-only workflow, issue form or `dependabot.yml`). `"default_branch_check": false` silences
    all of it for a project that keeps two branches on purpose.
 4. Ruleset: required checks = real job names ([CI-BUDGET](CI-BUDGET.md) §4), in `.github/repo-settings.json`.
 5. Tiers 2 and 3 depending on the project.

@@ -1,6 +1,6 @@
 ---
 name: local-check
-description: Writes or updates `scripts/local-check.sh`, the one local command that runs what the project's CI runs (quick mode for what changed, full mode for what CI runs), with a summary and the result OK / FAILED / INCOMPLETE. Use when a project has no local check or only the seeded skeleton, when its CI workflows changed, or when the local check and CI disagree.
+description: Writes or updates `scripts/local-check.sh`, the one local command that runs what CI runs (quick and full modes; result OK / FAILED / INCOMPLETE). Use when a project has no local check or only the seeded skeleton, when its CI workflows changed, or when local check and CI disagree.
 argument-hint: "[workflow file, default: every workflow that runs on pull requests]"
 ---
 
@@ -27,6 +27,8 @@ Reference: `.harness/docs/CI-BASELINE.md` §3 (otherwise `${CLAUDE_PLUGIN_ROOT}/
      everything (tests, secret scan).
    - Event data of CI (`${{ github.event… }}`) becomes a local value computed from git (merge base), never a
      secret. A step that needs a secret, deploys or pushes is left out, with a comment saying why.
+   - A test step (xcodebuild, `swift test`, pytest, cargo) runs through the zero-tests guard, in the workflow too:
+     `python3 .harness/scripts/tests-ran.py <runner> -- <command>`; a filter matching nothing then fails.
    - Not added: CI runner emulation (act…), linters the CI does not run.
 4. **Make drift visible**: if the project has tests, one that compares the step names and commands of the
    workflow with those of the script (the harness's `scripts/tests/test_local_check.py` is a model).

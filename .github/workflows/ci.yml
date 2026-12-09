@@ -6,11 +6,13 @@ on:
   push:
     branches: [main]
   pull_request:
+    # ready_for_review: a PR opened by the GITHUB_TOKEN (harness-sync.yml) starts no run; its CI starts on "Ready"
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions: {}
 
-concurrency:
-  group: ci-${{ github.ref }}
+concurrency:   # the draft state in the key: a run on a draft payload never cancels the "Ready" run (CI-BUDGET.md §2)
+  group: ci-${{ github.ref }}-${{ github.event.pull_request.draft || false }}
   cancel-in-progress: true
 
 jobs:
@@ -29,6 +31,9 @@ jobs:
         run: pipx run pre-commit run --all-files --show-diff-on-failure
 
   build:
+    # macOS only on a ready PR (or a push to main): skipped on drafts, run once on the move to "Ready" and on each
+    # push to a ready PR. A skipped required check on a draft does no harm, a draft is not merged (CI-BUDGET §2).
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: macos-26
     timeout-minutes: 30
     permissions:

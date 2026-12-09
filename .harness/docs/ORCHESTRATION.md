@@ -45,7 +45,7 @@ Rules:
    authentication or security call for the highest tier.
 3. When a non-Anthropic model wrote or reviewed, add a high-tier Claude review (Opus or Fable): the harness lessons
    and conventions were built and measured with them.
-4. Every PR and every verdict name the exact model (`Author model:`, `(<model>, …)` in the verdict).
+4. Every PR and every verdict name the exact model (`Author model:`, `(<model>, …)` in the verdict). The **author** is the model that wrote the code (the sub-agent's), not its orchestrator's. The merge gate (`body_lines` → `models`) refuses a PR without the `Author model: … · reviewer: …` line, or whose two models are equal (names compared literally, self-reported).
 5. Model names change fast: reason in **tiers** (fast, solid, strong, frontier), take the most recent of the tier.
 
 The `difficulty:` labels point to these **tiers**, whatever the provider:
@@ -62,7 +62,7 @@ the review service on the PR) is a separate review with a separate input; the ta
 [REVIEW-ROUNDS](REVIEW-ROUNDS.md) §The two reviews.
 
 Before moving the PR to "Ready for review":
-- start a **fresh subagent on another model** (agent `adversarial-reviewer`, model overridden if needed), read-only (no push, no merge, no comment);
+- start a **fresh subagent on another model** (agent `adversarial-reviewer`; the agent pins no model, so **always pass `model` explicitly**: a launch without it inherits the launcher's model, which can be the author's), read-only (no push, no merge, no comment);
 - it works only in a **throwaway worktree** (`git worktree add <tmp> <sha>`, removed at the end) and never runs
   `checkout`, `switch`, `reset` or `stash` in the author's checkout; after a review, the author checks `git status -sb`
   before committing (LESSONS L83);
@@ -126,7 +126,9 @@ Before moving the PR to "Ready for review":
 ## 5. Lots in parallel
 - One lot = one branch = **one worktree** (`git worktree add ../<project>-<lot> -b lot/<short-name> origin/<integration>`),
   removed at the end (`git worktree remove`), with its build directories.
-- Parallelise what is independent; serialise what touches the same files. A shared doc section: common heading
+- Parallelise what is independent; serialise what touches the same files. Several lots of one roadmap row can go
+  as slices of one batch branch, merged one at a time, with one intent review at the end
+  ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in), opt-in). A shared doc section: common heading
   first, one subsection per lot (LESSONS L41).
 - The CI budget bounds parallelism: count the account's concurrent macOS jobs and what a PR takes of them (e.g. 5
   jobs, 2 per app PR, 1 per engine PR: at most 2 app PRs + 1 other in CI at a time) ([CI-BUDGET](CI-BUDGET.md)).
@@ -158,16 +160,20 @@ its project, its orchestrator, its role and its task, and find it everywhere
    └─ short project name, stable: hfrnow, shop, harness
 ```
 
-Examples: `hfrnow.orc-0711.lot.LOT-082` · `hfrnow.orc-0711.rev.pr231` · `shop.orc-0711.conf-gdpr.pr88` ·
-`hfrnow.orc-0711.st-issues.quotidien` · `harness.solo.lot.i12` · `hfrnow.orc-0711.lot.LOT-082.2` (restart).
+Examples: `hfrnow.orc-0711.lot.LOT-082` · `hfrnow.orc-0711.rev.pr231` · `hfrnow.orc-0711.rev-code.pr231` ·
+`shop.orc-0711.conf-gdpr.pr88` · `hfrnow.orc-0711.st-issues.quotidien` · `harness.solo.lot.i12` ·
+`hfrnow.orc-0711.lot.LOT-082.2` (restart).
 
 | Role | Agent | Role | Agent |
 |---|---|---|---|
-| `orc` | orchestrator (SPOC) | `rev` | adversarial reviewer |
-| `lot` | session that delivers an issue or a lot | `conf-<id>` | compliance reviewer (`conf-gdpr`, `conf-pci`…) |
-| `plan` | planning, splitting, spec | `st-issues` | issue steward |
-| `rech` | research, reading, exploration | `st-docs` | doc steward |
+| `orc` | orchestrator (SPOC) | `rev` | adversarial (intent) reviewer |
+| `lot` | session that delivers an issue or a lot | `rev-code` | code reviewer (diff only) |
+| `plan` | planning, splitting, spec | `conf-<id>` | compliance reviewer (`conf-gdpr`, `conf-pci`…) |
+| `rech` | research, reading, exploration | `st-issues` / `st-docs` | issue steward / doc steward |
 | `ci` | CI diagnosis | `flux` | flow monitor |
+
+A reviewer of another kind on the same target is another **role**, never a rank: `.2` only means a restart or a
+parallel copy of the same agent (`…rev-code.pr51` and `…rev.pr51`, not `…rev.pr51.2`).
 
 Display rules, from shortest to most complete:
 - **Subagent description** (3 to 5 words): `<role> <target> — <what>` (e.g. `rev pr231 — adversarial review`);
@@ -177,14 +183,15 @@ Display rules, from shortest to most complete:
 - **Session tags**: `project:<project>`, `orc:<orchestrator>`, `role:<role>`, `issue:<n>`, `lot:<LOT-xxx>`,
   `model:<tier>` (filterable with `list_sessions`).
 - **Branch and worktree**: `<type>/<short-name>`, `../<project>-<lot>`; the id links them through the claim.
-- **Claim**: `/claim <id>` on the first line; **PR**: `Claim: <id>`.
+- **Claim**: `/claim <id>` on the first line, then a `Context: branch <b> · worktree <w> · session <link>` line
+  (what to open or stop; omit a part that does not exist); **PR**: `Claim: <id>`.
 - **Closing comments, review verdicts**: the line `Agent: <id> (<model>)`.
 - **Commits**: trailer `Agent: <id>` under the attribution. **PR**: the agent ids in the model line
   (`Author model: sonnet (hfrnow.orc-0711.lot.LOT-082) · reviewer: opus (hfrnow.orc-0711.rev.pr231)`).
 - The orchestrator keeps the **list of its live agents** (id, issue, status, started at) in its
   report and copies it to the umbrella issue or the dashboard; a stopped agent stays there with its final status.
 
-Check: `^[a-z0-9-]+\.(orc-[0-9]{4}[a-z]?|solo)\.(orc|lot|plan|rech|rev|ci|st-issues|st-docs|flux|conf-[a-z0-9-]+)\.[A-Za-z0-9-]+(\.[0-9]+)?$`.
+Check: `^[a-z0-9-]+\.(orc-[0-9]{4}[a-z]?|solo)\.(orc|lot|plan|rech|rev|rev-code|ci|st-issues|st-docs|flux|conf-[a-z0-9-]+)\.[A-Za-z0-9-]+(\.[0-9]+)?$`.
 
 ## 8. Orchestrator memory: one State, the rest is a log
 

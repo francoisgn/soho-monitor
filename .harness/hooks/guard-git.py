@@ -7,7 +7,11 @@ Refuses, before execution, the commands that break the shared rules (BRANCHING-R
   - a `git push` to a protected branch (`protected_branches` in `.harness/config.json`), including `HEAD`, a bare
     `git push` or `git push origin` when the current branch is protected, and the deletion of a protected branch
     (`--delete`, `-d`, refspec `:branch`);
-  - `--no-verify` on `git commit` (also `-n`, grouped or not) or `git push` (bypasses gitleaks and the hooks).
+  - `--no-verify` on `git commit` (also `-n`, grouped or not) or `git push` (bypasses gitleaks and the hooks);
+  - `git commit` on a detached HEAD (the commit would reach no branch), except while a rebase is in progress;
+  - from a reviewer subagent (hook input `agent_type` whose name contains `review` or starts with `compliance-`,
+    plugin scope `<plugin>:` ignored), `git checkout`, `switch`, `reset` and `stash` (but `stash list|show`) in the
+    project's checkout (`CLAUDE_PROJECT_DIR`): a reviewer works in its own throwaway worktree (LESSONS L83).
 The command is split the way the shell would: separators `;` `&&` `||` `|` `&` and newlines, subshells `( … )`,
 groups `{ …; }`, substitutions `$( … )` and `` `…` ``, here-documents, redirections, wrappers `env`, `command`,
 `exec`, `nohup`, `time`, `nice`, `timeout`, `sudo`, `xargs`, `eval`, `bash -c` / `sh -c`, global options
@@ -18,11 +22,14 @@ Not refused: `git push --dry-run` (`-n`), `--force-if-includes` alone, a push to
 A refused command exits with code 2: Claude Code blocks the call and shows the message to the agent. The operator
 remains free to run the command themselves if they decide to.
 The current branch is the repository's, or the one a previous command on the same line has just selected
-(`git switch [-c] <b>`, `git checkout [-b] <b>`). A wildcard refspec (`refs/heads/*`) that covers a protected branch
-is refused.
+(`git switch [-c] <b>`, `git checkout [-b] <b>`), also inside a later `bash -c` / `eval`. That switch counts alone
+only while `&&` chains it to the command checked (a later pipeline `a | b` keeps the chain); after `;`, `||`, `&`, a
+newline, a parenthesis or a pipe right after the switch, it may have failed, so the branch before it is checked too. `git switch -` / `@{-N}` reads the repository's branch again. A wildcard refspec (`refs/heads/*`,
+`refs/*`) that covers a protected branch is refused.
 Accepted limits: an agent-side hook can be bypassed (git alias, intermediate script, script passed on a shell's
 standard input (`… | sh`, `bash <<EOF`), unresolved variable, push through the API); the real protection remains the
-server-side ruleset (BRANCHING-RELEASE.md §Common rules).
+server-side ruleset (BRANCHING-RELEASE.md §Common rules). A reviewer is recognised by its agent name only: one
+launched as `general-purpose` is not, and an unsplittable command skips the reviewer and detached-HEAD checks.
 Standard library only; an unreadable hook input or an internal error lets the command through (the hook never blocks
 work through its own fault), as does a missing python3.
 """
@@ -52,6 +59,9 @@ PUSH_WITH_VALUE = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
 # Short `git commit` options whose value follows (attached or separate); -u and -S only take an attached value
 COMMIT_SHORT_VALUE = {"m", "F", "c", "C", "t"}
 COMMIT_SHORT_ATTACHED = {"u", "S"}
+# Subcommands that move the branch, the index or the working tree of a checkout (L83)
+CHECKOUT_MOVING = {"checkout", "switch", "reset", "stash"}
+REVIEWER_NAME = re.compile(r"review|^compliance-", re.I)
 
 
 class ParseError(ValueError):
@@ -203,7 +213,7 @@ def tokenize(text: str) -> tuple[list[str], list[str]]:
             end = text.find("\n", i)
             i = len(text) if end < 0 else end
             continue
-        if c in "<>":
+        if c in "<>" or text.startswith("&>", i):  # `&>file`, `&>>file`: a redirection, not `&`
             if in_word and "".join(word).isdigit():
                 word, in_word = [], False  # file descriptor (`2>`)
             flush()
@@ -238,26 +248,28 @@ def tokenize(text: str) -> tuple[list[str], list[str]]:
     return tokens, nested
 
 
-def simple_commands(tokens: list[str]) -> list[list[str]]:
-    """Simple commands (word lists) separated by the operators; leading shell keywords removed."""
-    commands, current = [], []
+def simple_commands(tokens: list[str]) -> list[tuple[list[str], str | None]]:
+    """(words, operator that follows) of each simple command; leading shell keywords removed. The operator is the
+    first one after the command (None at the end of the line)."""
+    commands: list[tuple[list[str], str | None]] = []
+    current: list[str] = []
     for token in tokens:
         if token in OPERATORS:
             if current:
-                commands.append(current)
+                commands.append((current, token))
             current = []
         else:
             current.append(token)
     if current:
-        commands.append(current)
+        commands.append((current, None))
     cleaned = []
-    for words in commands:
+    for words, operator in commands:
         while words and words[0] in SHELL_KEYWORDS:
             words = words[1:]
         while words and words[-1] == "}":
             words = words[:-1]
         if words:
-            cleaned.append(words)
+            cleaned.append((words, operator))
     return cleaned
 
 
@@ -367,8 +379,9 @@ def _protected_match(branch: str | None, protected: list[str]) -> str | None:
         return None
     if branch in protected:
         return branch
-    if "*" in branch:
-        return next((name for name in protected if fnmatch.fnmatchcase(name, branch)), None)
+    if "*" in branch:  # `refs/*`, `refs/h*` also cover `refs/heads/<protected>`
+        return next((name for name in protected
+                     if fnmatch.fnmatchcase(name, branch) or fnmatch.fnmatchcase(f"refs/heads/{name}", branch)), None)
     return None
 
 
@@ -463,8 +476,12 @@ def local_branch_exists(cwd: str, name: str) -> bool:
     return out.returncode == 0
 
 
-def switched_branch(sub: str, args: list[str]) -> str | None:
-    """Branch that `git switch|checkout <args>` makes current ("" for a detached HEAD), or None if unknown."""
+PREVIOUS = object()  # `git switch -` / `@{-N}`: a branch the line does not name
+
+
+def switched_branch(sub: str, args: list[str]) -> str | object | None:
+    """Branch that `git switch|checkout <args>` makes current ("" for a detached HEAD), PREVIOUS for a previous
+    branch (`-`, `@{-N}`), or None if unknown."""
     create = {"-c", "-C", "--create", "--force-create"} if sub == "switch" else {"-b", "-B", "--orphan"}
     positional: list[str] = []
     for index, arg in enumerate(args):
@@ -476,6 +493,8 @@ def switched_branch(sub: str, args: list[str]) -> str | None:
             return arg.split("=", 1)[1]
         if arg in ("--detach", "-d") and sub == "switch" or arg == "--detach":
             return ""
+        if arg == "-" or arg.startswith("@{-"):
+            return PREVIOUS
         if not arg.startswith("-"):
             positional.append(arg)
     if sub == "checkout" and len(positional) != 1:
@@ -510,6 +529,50 @@ def check_commit(args: list[str]) -> str | None:
     return None
 
 
+def git_toplevel(cwd: str) -> str | None:
+    """Real path of the working tree that contains `cwd`, or None (not a repository, git missing)."""
+    try:
+        out = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                             timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    top = out.stdout.strip()
+    return os.path.realpath(top) if out.returncode == 0 and top else None
+
+
+def detached_head(cwd: str) -> bool:
+    """`cwd` is in a repository whose HEAD is detached and no rebase is in progress (an unreadable state: False)."""
+    try:
+        out = subprocess.run(["git", "-C", cwd, "symbolic-ref", "-q", "HEAD"], capture_output=True, text=True,
+                             timeout=5, check=False)
+        if out.returncode != 1:  # 0: on a branch; 128: not a repository
+            return False
+        paths = subprocess.run(["git", "-C", cwd, "rev-parse", "--path-format=absolute", "--git-path", "rebase-merge",
+                                "--git-path", "rebase-apply"], capture_output=True, text=True, timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+    if paths.returncode != 0:
+        return False
+    return not any(os.path.isdir(path) for path in paths.stdout.split("\n") if path)
+
+
+def is_reviewer(agent: object) -> bool:
+    """The hook input's `agent_type` names a reviewer subagent (`<plugin>:` scope ignored)."""
+    return isinstance(agent, str) and bool(REVIEWER_NAME.search(agent.rsplit(":", 1)[-1]))
+
+
+def check_reviewer(sub: str, args: list[str], agent: str, where: str, project_dir: str) -> str | None:
+    """Reason for refusing a reviewer's `checkout|switch|reset|stash` in the project's checkout, or None."""
+    if sub not in CHECKOUT_MOVING or sub == "stash" and args[:1] in (["list"], ["show"]):
+        return None
+    target = git_toplevel(where)
+    if target is None or target != git_toplevel(project_dir):
+        return None  # outside the project's checkout: its own throwaway worktree, say
+    return (f"reviewer subagent `{agent}` must not run `git {sub}` in the author's checkout: review in a throwaway "
+            f"worktree (`git worktree add --detach <tmp> <sha>`, work under `<tmp>`, `git worktree remove <tmp>` at "
+            f"the end)")
+
+
 # --- Analysis -------------------------------------------------------------------------------------------------------
 
 RAW_PUSH = re.compile(r"\bgit\b[^;&|\n]*?\bpush\b(?P<args>[^;&|\n]*)")
@@ -539,52 +602,96 @@ def raw_reason(command: str, protected: list[str], cwd: str, advice: str) -> str
     return None
 
 
+def _union(first: list, second: list) -> list:
+    return first + [item for item in second if item not in first]
+
+
 def reason_for(command: str, protected: list[str], cwd: str, advice: str = "go through a branch and a PR",
-               depth: int = 0) -> str | None:
-    """Reason for refusing the first offending command of `command`, or None."""
+               depth: int = 0, *, agent: object = None, project_dir: str | None = None,
+               heads: dict[str, list] | None = None) -> str | None:
+    """Reason for refusing the first offending command of `command`, or None. `agent`: the hook input's
+    `agent_type` (a reviewer may not move the checkout of `project_dir`, by default `cwd`). `heads`: directory →
+    the branches that may be current there after the earlier commands of an enclosing line (a nested script)."""
     if depth > MAX_DEPTH or "git" not in re.sub(r"['\"\\]", "", command):
         return None
+    reviewer = agent if is_reviewer(agent) else None
+    project_dir = project_dir or cwd
     try:
         tokens, nested = tokenize(command)
     except ParseError:
         return raw_reason(command, protected, cwd, advice)
     for script in nested:
-        reason = reason_for(script, protected, cwd, advice, depth + 1)
+        reason = reason_for(script, protected, cwd, advice, depth + 1, agent=reviewer, project_dir=project_dir,
+                            heads=heads)
         if reason:
             return reason
     base = cwd
-    heads: dict[str, str] = {}  # directory → branch selected earlier on the line ("": detached HEAD)
-    for words in simple_commands(tokens):
-        words, script = unwrap(words)
-        if script is not None:
-            reason = reason_for(script, protected, base, advice, depth + 1)
-            if reason:
-                return reason
-            continue
-        if words[:1] == ["cd"] and len(words) == 2 and not words[1].startswith("-"):
-            base = os.path.join(base, os.path.expanduser(words[1]))
-            continue
-        sub, args, dirs = git_subcommand(words)
-        where = base
-        for directory in dirs:
-            where = os.path.join(where, os.path.expanduser(directory))
-        if sub in ("switch", "checkout"):
-            switched = switched_branch(sub, args)
-            if sub == "checkout" and switched and not any(a in ("-b", "-B", "--orphan") or a.startswith("--orphan=")
-                                                          for a in args):
-                # `checkout <name>` changes branch only if <name> is one (otherwise it is a file)
-                switched = switched if switched in protected or local_branch_exists(where, switched) else None
-            if switched is not None:
-                heads[os.path.normpath(where)] = switched
-            continue
-        if sub == "push":
-            reason = check_push(args, protected, where, advice, heads.get(os.path.normpath(where)))
-        elif sub == "commit":
-            reason = check_commit(args)
-        else:
+    # directory → branches that may be current there after the earlier commands of the line ("": detached HEAD,
+    # None: the repository's, read with git). A switch counts alone only while `&&` chains it to what follows (a
+    # later pipeline `b | c` keeps the chain, a pipe right after the switch does not: its status is the last
+    # command's); after `;`, `||`, `&`, a newline or a parenthesis it may have failed, so the branches before it stay
+    # possible (`before`).
+    heads = {directory: list(branches) for directory, branches in (heads or {}).items()}
+    before: dict[str, list] = {}
+    for words, operator in simple_commands(tokens):
+        switched: list[str] = []
+        reason = _analyse(words, protected, advice, depth, reviewer, project_dir, base, heads, before, switched)
+        if isinstance(reason, tuple):  # `cd <dir>`
+            base = reason[1]
             reason = None
         if reason:
             return reason
+        if operator == "&&" or operator in ("|", "|&") and not switched:
+            continue
+        for directory, branches in before.items():
+            heads[directory] = _union(heads.get(directory, [None]), branches)
+        before.clear()
+    return None
+
+
+def _analyse(words: list[str], protected: list[str], advice: str, depth: int, reviewer: str | None,
+             project_dir: str, base: str, heads: dict[str, list], before: dict[str, list],
+             switched_dirs: list[str]):
+    """Reason for refusing one simple command, None, or ("cd", new base); updates `heads` and `before`, and adds to
+    `switched_dirs` the directory whose branch this command changes."""
+    words, script = unwrap(words)
+    if script is not None:
+        return reason_for(script, protected, base, advice, depth + 1, agent=reviewer, project_dir=project_dir,
+                          heads=heads)
+    if words[:1] == ["cd"] and len(words) == 2 and not words[1].startswith("-"):
+        return ("cd", os.path.join(base, os.path.expanduser(words[1])))
+    sub, args, dirs = git_subcommand(words)
+    where = base
+    for directory in dirs:
+        where = os.path.join(where, os.path.expanduser(directory))
+    if reviewer and sub:
+        reason = check_reviewer(sub, args, reviewer, where, project_dir)
+        if reason:
+            return reason
+    if sub in ("switch", "checkout"):
+        switched = switched_branch(sub, args)
+        creates = any(a in ("-b", "-B", "--orphan") or a.startswith("--orphan=") for a in args)
+        if sub == "checkout" and isinstance(switched, str) and switched and not creates:
+            # `checkout <name>` changes branch only if <name> is one (otherwise it is a file)
+            switched = switched if switched in protected or local_branch_exists(where, switched) else None
+        if switched is not None:
+            key = os.path.normpath(where)
+            before[key] = _union(before.get(key, []), heads.get(key, [None]))
+            heads[key] = [None if switched is PREVIOUS else switched]
+            switched_dirs.append(key)
+        return None
+    candidates = heads.get(os.path.normpath(where), [None])
+    if sub == "push":
+        for head in candidates:
+            reason = check_push(args, protected, where, advice, head)
+            if reason:
+                return reason
+    elif sub == "commit":
+        reason = check_commit(args)
+        if reason is None and any(head == "" or head is None and detached_head(where) for head in candidates):
+            reason = ("`git commit` on a detached HEAD forbidden (the commit would reach no branch): "
+                      "`git switch <branch>` or `git switch -c <type>/<short-name>` first, then commit")
+        return reason
     return None
 
 
@@ -625,7 +732,8 @@ def main() -> int:
         protected = _string_list(config.get("protected_branches"), DEFAULT_PROTECTED)
         types = _string_list(config.get("branch_types"), DEFAULT_BRANCH_TYPES)
         advice = f"create a `<type>/<short-name>` branch (types: {', '.join(types)}) and a PR"
-        reason = reason_for(command, protected, cwd, advice)
+        reason = reason_for(command, protected, cwd, advice, agent=payload.get("agent_type"),
+                            project_dir=project_dir)
         doc = doc_path(project_dir)
     except Exception:  # noqa: BLE001 (a broken hook never blocks work)
         return 0
