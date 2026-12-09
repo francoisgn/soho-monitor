@@ -15,6 +15,11 @@ Deviations from the Belayline harness, each with its reason. They win over `.har
   `.harness/config.json` › `exclude`. `.github/workflows/harness.yml` keeps only the label, issue and PR hygiene
   jobs (no `flow` dashboard, no `settings`); `harness-sync.yml` opens the weekly update PR. Reason: the merge gate
   is wanted (#132), the rest is the cost named above.
+
+## Merging
+
+No merge without an adversarial APPROVED naming the exact head, checked by `.harness/scripts/merge-gate.py`:
+procedure and rules in `CLAUDE.md` › Merging (they apply to every agent).
 - **README**: hand-written, with a feature/status table instead of the generated progress table
   (`README-STANDARD.md` not vendored). Reason: small repository. Its Excalidraw diagrams live in `docs/diagrams/`
   (`.excalidraw` source and SVG export, `scripts/export-diagrams.sh`).

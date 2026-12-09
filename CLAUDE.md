@@ -68,6 +68,26 @@ UI changes: run the bundled app and look at it (screenshot in the PR); a passing
 - CI (`.github/workflows/ci.yml`): pre-commit on Linux, swift-format / build / tests / bundle on GitHub-hosted
   `macos-26`, gitleaks on the full history. Never a self-hosted runner (public repository).
 
+## Merging
+
+The author squash-merges its own PR, and only through this procedure (every PR an agent merges, #132):
+
+1. Ready for review, then `gh pr checks <pr> --watch --required` until the required checks are green.
+2. `GH_TOKEN=$(gh auth token) python3 .harness/scripts/merge-gate.py <pr>` (read-only). Merge only on `may merge`
+   (exit 0); `not ready` (exit 1) or `could not check` (exit 2) is never a go: fix what it names and run it again.
+3. `gh pr merge <pr> --squash --match-head-commit <the 40-character sha the gate printed> --delete-branch`.
+
+The gate wants an adversarial verdict line naming the **exact head**
+(`**Adversarial review (<model>): APPROVED** — head <sha>`, `.harness/docs/REVIEW-ROUNDS.md` §Traceability):
+
+- **Never merge on CHANGES REQUESTED**, even when the fix looks trivial: fix, then a new verdict on the new head.
+- **Any commit after APPROVED** (nit fixes, `main` merged in, a rebase) makes the approval stale: a new verdict on the
+  new head before merging. A form-only delta gets a short confirmation on the delta only, by the same reviewer
+  (REVIEW-ROUNDS.md §Convergence); anything else, a full re-review. This holds until the harness accepts declared nit
+  commits ([Belayline #233](https://github.com/francoisgn/belayline-agentic-harness/issues/233)).
+- No reviewer available (quota, outage): wait. A merge on a stale approval needs the operator's go, explained in a
+  PR comment.
+
 ## Project-specific labels
 
 One `area:` per issue (`.github/labels.local.json`): `disk`, `system`, `synology`, `unifi`, `claude`, `ui`, `config`,
