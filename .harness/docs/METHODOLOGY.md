@@ -46,7 +46,7 @@ memory and `/tmp` do not count.
    labels.
 
 **Done** = the issue's definition of done is met, code in the right place, tests written first and green in CI, lint and security green, docs updated in the same commit, reviewed by
-another model or a human, self-review done, `Closes #n` and issue closed after the merge (checked closed).
+another model or a human, self-review done, `Closes #n` and issue closed after the merge (checked closed; with the opt-in of §2 bis, closed by the check).
 
 ## 2 bis. The intent: what an agent must know before writing a line
 
@@ -58,10 +58,28 @@ An agent does not guess an intent: it reads it. Every work issue carries:
 | `### Error behaviours` | Each invalid input, external failure, limit → expected result | Network down: discreet banner, last content kept, new attempt at the next interval |
 | `### Acceptance criteria` | Given / When / Then, one test per criterion | Given an open thread, when 2 min pass, then a single request is sent (source: …) |
 | `### Definition of done` | What must be true to close | Tests green in CI, doc updated, adversarial review APPROVED, validated on iPhone |
+| `### Success in production` | The signal that shows it works for users, and the expected noise that is not alarming; "Not applicable (<reason>)" for a library, docs, internal tooling | Thread reloads per session up, no rise in 5xx on `/thread`; a few timeouts on slow networks are expected |
 | `### Out of scope`, `### Sources` | What is not done; where the facts come from | — |
 
 One of these sections is missing and it needs a product decision → `status: needs-decision` with the exact
 question; do not code. The issue steward ([STEWARDS](STEWARDS.md) §1) keeps the queue ready.
+
+**Opt-in: checking success after the merge.** Off by default: the merge closes the issue (`Closes #n`). A project
+that can read its production (SLOs, metrics, error tracker, logs) sets `.harness/config.json` ›
+`post_merge_verification.enabled` to `true`; then, for an issue whose "Success in production" is not "Not
+applicable":
+1. The project's `AGENTS.md` carries an `Observability:` line: where the agent may look (dashboard and SLO links,
+   error tracker, log queries, the CLI to use), never a secret (access goes through the environment's credentials).
+2. The PR says `Refs #n — left: success in production` instead of `Closes #n`; the claim stays until the last check.
+3. After the merge, the agent schedules its own checks with its tool's scheduler (e.g. after the deploy, +1 h, the
+   next day), at most `max_checks` (default 3). Each compares CI, logs, metrics and errors with the issue's "Success
+   in production" and posts the evidence on the issue (time window, numbers, links), first line
+   `Post-merge check <k>/<max>: verified | not yet | failed`.
+4. **Verified**: the agent closes the issue with that comment. **Failed**: the issue stays open (reopened if a human
+   closed it), `status: needs-decision`, the evidence and the question (revert, fix, accept). Still **not yet**
+   after `max_checks`: `status: needs-decision`, a human decides.
+
+The harness ships no deploy or monitoring integration: what the agent reads is the project's.
 
 ## 2 ter. TDD: the test first, red, then green
 
@@ -109,6 +127,7 @@ Format: `axis: value`, lowercase ASCII, no emoji.
 | `difficulty:` | `difficulty: trivial` fast tier · `difficulty: easy` solid tier · `difficulty: medium` strong tier · `difficulty: hard` frontier tier, reviewed by another model ([ORCHESTRATION](ORCHESTRATION.md) §2) | exactly one after triage, unless configured otherwise |
 | `status:` | `status: needs-triage` · `status: ready` · `status: claimed` (follows the `/claim`) · `status: blocked` (waits on something nameable that will end) · `status: on-hold` (held by a decision, not a dependency) · `status: needs-decision` (product decision) | exactly one on every open issue; removed on close |
 | `needs:` | `needs: host` requires the Mac, cloud sessions do not touch it · `needs: info` · `needs: review` | as needed |
+| `lane:` (opt-in) | `lane: roadmap` · `lane: improvement` · `lane: nice-to-have` · `lane: drift`, a view of the PR's `Lane:` line ([CONVENTIONS](CONVENTIONS.md#lanes-drift-brief-milestone-gates-opt-in)); synced only with `lanes: true` | at most one |
 | Other | `direct-pr` · `dependencies` | as needed |
 | Project | in `labels.local.json`, e.g. `area: ux`, `type: lot`, `dashboard` (issue kept by `flow-report.yml`), `review: skip` (skips the review service), `compliance` (forces the compliance framework review, [COMPLIANCE](COMPLIANCE.md)) | per project |
 

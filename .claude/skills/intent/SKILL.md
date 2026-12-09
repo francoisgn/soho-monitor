@@ -16,6 +16,9 @@ Request: $ARGUMENTS. Reference: `.harness/docs/METHODOLOGY.md` §2 (otherwise `$
    - `### Acceptance criteria`: Given / When / Then, each verifiable by a test;
    - `### Definition of done`: tests (written first, seen red), docs updated, review by another model, compliance if
      the scope requires it, what will be validated on the device;
+   - `### Success in production`: the signal that shows the change works for users (metric, log, error rate,
+     behaviour) and the expected noise that is not alarming; "Not applicable (<reason>)" for a library, docs or
+     internal tooling;
    - `### Out of scope` and `### Sources` (nothing guessed).
 3. Labels: type, priority, status, and difficulty if the project has that axis (prefixes: `.harness/config.json` →
    `labels`, METHODOLOGY §4); `status: needs-decision` + the exact question if a product decision is missing.

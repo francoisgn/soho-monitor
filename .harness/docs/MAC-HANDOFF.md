@@ -28,6 +28,10 @@ imported block by block if gpg refuses the whole file), then the linter at the C
 The required hosts (e.g. `download.swift.org`, `github.com`, `release-assets.githubusercontent.com`) go in the
 environment's allowed domains. Public example: `scripts/cloud-setup.sh` of HFRnow (Swift 6.2.x + SwiftLint);
 install into a fixed folder (e.g. `/opt/swift`) at the version pinned by the CI.
+`toolchain-parity.py` (docs job of `docs-security.yml`, input `toolchain-parity`) fails when a `<TOOL>_VERSION=` pin
+of `scripts/cloud-setup.sh` differs from the workflows' `<tool>-version:` or `<TOOL>_VERSION:` (compared as written:
+`1.22` is not `1.22.0`), and says "could not check" on a pin it cannot read; another path, regexes for other pin forms and exceptions with a reason go in
+`.harness/config.json` › `toolchain_parity` (`setup_script: ""` switches it off).
 
 ## 3. Handing over to the Mac: the handoff script
 A model to write in the project (e.g. `scripts/mac-handoff.sh`). Run on the Mac, without interaction, it:
@@ -35,7 +39,9 @@ A model to write in the project (e.g. `scripts/mac-handoff.sh`). Run on the Mac,
    `origin/<branch>`);
 2. replays the local CI without the app build (`local-check.sh --no-app`);
 3. compiles the app for a dynamically chosen simulator, like the CI job (same compilation conditions depending on
-   the Xcode version), `CODE_SIGNING_ALLOWED=NO`;
+   the Xcode version), `CODE_SIGNING_ALLOWED=NO` (`xcodebuild-signing.py`, docs job of `docs-security.yml`, fails a
+   workflow or script that builds without it or passes `-allowProvisioningUpdates`; a signed release build is listed in
+   `.harness/config.json` › `xcodebuild_signing.allow` with a reason, `enabled: false` switches the check off);
 4. **only if the build succeeds** (and unless `--no-smoke`): installs, launches, rotates the device, checks that it
    does not crash, collects the crash logs, takes screenshots;
 5. writes `build/handoff/REPORT.md`: header (branch @ SHA, date, macOS, Xcode), results 🟢 / 🟠 / 🔴, compilation

@@ -14,6 +14,8 @@ checks the change against the **intent**, the second checks the **code** on its 
 | Adversarial | Does the change do what the issue asks? | Issue intent (spec, error behaviours, definition of done) + diff + LESSONS | A fresh sub-agent of another model than the author, read-only, isolated from the author's context (`adversarial-reviewer`) | Before "Ready for review" |
 | Code | Is the code correct and clean? | The diff only | The review service on the PR (CodeRabbit or [the in-house service](REVIEW-SERVICE.md)) | On the ready PR, once per head |
 
+- **Batches** ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in), opt-in): the adversarial review is given once,
+  on the batch PR, against the roadmap row or epic; each slice still gets its code review.
 - **Isolation.** An adversarial reviewer that cannot be isolated from the author's context (same session, no
   sub-agent tool) says so and gives **no verdict**: a review in the author's context is not an adversarial review.
 - **No review service.** A project without one has the code review done by the AI review workflow or by a human, and
@@ -35,9 +37,22 @@ checks the change against the **intent**, the second checks the **code** on its 
   confirmation from the same reviewer, on the delta only, posted as a verdict on the new head with the usual first
   line (`**Adversarial review (<model>): APPROVED** — head <sha>`, or `CHANGES REQUESTED`). Any other delta (code,
   tests, configuration, a sourced fact, anything security-related) gets a full re-review.
+- **A round is one fix commit, whoever triggered it.** Adversarial review, review service, CodeQL or a human: each
+  fix commit answering a review counts as one of the 3 cycles ([FINOPS](FINOPS.md) §3), and a clean review of a
+  head costs none.
+- **After the bound, minor bot findings do not reopen the loop.** A bot review of the head after round 3 that finds
+  only minor things (nit, suggestion, no failing path) is not a 4th round: each finding goes to the next push that is
+  needed anyway (e.g. a harness update) or is fixed under a follow-up issue; either way open the issue, and the PR
+  lists the finding as `[deferred: #n]`, `#n` being that issue (a push that has not happened yet has no number).
+  A real defect (a failing path, a regression, a security finding) is handled by a 4th round, which **needs the operator's go**. This is the
+  one rule past the bound (FINOPS §3 and REVIEW-SERVICE §3 point here): the agent asks **once** on the PR (the
+  findings, its classification, "4th round: yes/no"), writes the same on the issue, and carries on with other work
+  instead of stalling or polling. The PR is not merged while the question is open and a real defect stands; the
+  orchestrator stops the author only if the operator declines or the work is blocked, and reassigns.
 - **Settled findings are listed in the PR**, each with its recorded reason and an **outcome tag** at the start of the
   line: `[fixed]` (fixed in a commit, cite it), `[declined: false positive]` (the claim does not hold, say why) or
-  `[declined: not worth it]` (real but not worth the change, say why), e.g. `- [fixed] unanchored regex (abc1234)`.
+  `[declined: not worth it]` (real but not worth the change, say why) or `[deferred: #n]` (minor, after the bound: carried
+  to the next needed push, tracked by the follow-up issue #n), e.g. `- [fixed] unanchored regex (abc1234)`.
   No colon right after the tag: `[fixed]: …` at the start of a line is a Markdown link definition and disappears
   from the rendered page. The tags make the value of reviews searchable
   later ([FINOPS](FINOPS.md) §5); the harness computes nothing from them. A reviewer that reopens one is answered
@@ -60,7 +75,8 @@ checks the change against the **intent**, the second checks the **code** on its 
 6. **One commit + one push per round**, all findings handled. Never one push per finding.
 7. **Then one reply per thread** (fixing commit, or why not), in the same unit of work as the push; a push
    alone is not a reply. Findings outside the diff: a PR comment addressed to the bot. Resolve every handled thread.
-8. **Optional findings** (nit, suggestion): never a push for them alone. One-line reply; fold them into the
+8. **Optional findings** (nit, suggestion): never a push for them alone. One-line reply (on CodeRabbit threads: in
+   the summary comment, §CodeRabbit threads); fold them into the
    next push that touches those files.
 9. **After the round**: compare the findings with [LESSONS](LESSONS.md). Already listed = the self-review missed it,
    tighten that step. New kind = new line.
@@ -142,11 +158,19 @@ right if **all** verdicts are visible on the PR, above all the first negative on
 
 A PR merged with no traced verdict is reported separately (🟠) and leaves the ratio.
 
+## CodeRabbit threads: batch the replies
+CodeRabbit's chat is rate-limited per person and per repository owner, and a reply on one of its threads is a chat
+message ([REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project) §5). Step 7 ("one reply per thread")
+therefore becomes, on CodeRabbit threads: **one PR-level summary comment** (each finding with its outcome tag and
+commit, §Convergence), then **resolve** the handled threads; a reply **in a thread** only to decline a finding or to
+ask for a decision. The summary does not mention `@coderabbitai` (a mention is another chat message), and findings
+outside the diff go in it too. Other reviewers' threads keep one reply each.
+
 ## Recommended CodeRabbit configuration
 Modelled on the two projects (`.coderabbit.yaml`; the harness seeds the review keys, [REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project)
 §5): `language` set to the project's language (`fr-FR` in both),
 `auto_review.drafts: false` (no review of drafts, like the CI), `auto_incremental_review: false` (one review per
 ready head), `base_branches` = integration and promotion branches,
-`path_filters` that exclude generated files (PNG, exported SVG), `path_instructions` that restate the project's rules
+`path_filters` that exclude generated files (PNG, exported SVG) and, in an adopter, the vendored harness (seeded), `path_instructions` that restate the project's rules
 per directory (engine without UI, workflows pinned by SHA with minimal permissions, anonymised test data, sourced
 docs). Profile `chill` for a solo project, `assertive` when external contributors arrive.

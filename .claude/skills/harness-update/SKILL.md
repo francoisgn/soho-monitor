@@ -2,6 +2,7 @@
 name: harness-update
 description: Updates the vendored copy of the Belayline harness in this repository to a given tag (or the latest), in a draft PR, without overwriting what belongs to the project. Use when the operator asks to move to a new version of the harness.
 argument-hint: "[vX.Y.Z]"
+disable-model-invocation: true
 ---
 
 # Update the harness
