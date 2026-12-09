@@ -24,6 +24,7 @@
     ".harness/docs/assets/*",
     ".harness/docs/diagrams/*",
     ".harness/docs/factory/*",
+    ".harness/docs/integrations/*",
     ".harness/docs/lessons-inventory.md",
     ".harness/hooks/pre-commit-secrets.sh",
     ".harness/scripts/archive-artifact.py",

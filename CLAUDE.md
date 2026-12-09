@@ -3,7 +3,7 @@
 Instructions for coding agents (Claude Code reads this file; other agents read `AGENTS.md`). Product details: [README.md](README.md).
 
 <!-- harness:begin harness -->
-## Shared harness: Belayline 0.9.0
+## Shared harness: Belayline 0.10.0
 
 This block is managed by `scripts/harness-sync.sh`, which lives in the [Belayline](https://github.com/francoisgn/belayline-agentic-harness) harness repository, not in this repository: do not edit it here (propose changes in the harness). To update: skill `/harness-update`, or, from the root of this repository, clone the harness at the wanted tag next to it (`git clone --depth 1 --branch vX.Y.Z https://github.com/francoisgn/belayline-agentic-harness.git ../belayline`) then run `../belayline/scripts/harness-sync.sh --target .` (`.harness/docs/ADOPTION.md` §Updates).
 
@@ -66,7 +66,9 @@ UI changes: run the bundled app and look at it (screenshot in the PR); a passing
 - Commits: `<zone>: <message>` in English (`disk:`, `system:`, `ui:`, `config:`, `synology:`, `unifi:`, `claude:`,
   `build:`, `ci:`, `docs:`, `harness:`).
 - CI (`.github/workflows/ci.yml`): pre-commit on Linux, swift-format / build / tests / bundle on GitHub-hosted
-  `macos-26`, gitleaks on the full history. Never a self-hosted runner (public repository).
+  `macos-26`, gitleaks on the full history. Never a self-hosted runner (public repository). Harness workflows:
+  `harness.yml` (label, issue and PR hygiene, the `merge-gate` commit status) and `harness-sync.yml` (Monday: a
+  draft PR when a newer Belayline tag exists; its CI starts on the move to "Ready").
 
 ## Project-specific labels
 

@@ -58,7 +58,26 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   `Open questions` of the report, `merge_gate` labels, body lines; with batches on, a slice needs no adversarial
   verdict and a batch PR no open slice, §Batches). Merge only on "may merge", **with the head sha it
   prints** as the expected head (`gh pr merge <pr> --match-head-commit <sha>`); "could not check" (exit 2) is never a
-  go. Then run the label reconcile, once the project has it (#62). A report (a PR comment carrying
+  go. After an APPROVED, a merge of the base and declared `nits:` commits keep the approval ([REVIEW-ROUNDS](REVIEW-ROUNDS.md),
+  re-check after an approval). **Operator override** (#233): the operator may always merge past the gate, and the
+  override is always annotated: a PR comment whose first line is `/merge-override <sha> <reason>` (reason
+  mandatory; `merge_gate.override_permission`, default admin) turns the gate's answer into "may merge" for that head,
+  the missing lines staying on record; the sha is required (the gate prints it), so an override never moves to another
+  head. With the `gate` job of `harness.yml`
+  (`merge-gate.yml`), the gate's answer is the commit status `merge-gate` (pending while only CI runs: add the `workflow_run` trigger on your CI workflows so it updates
+  when CI finishes), which can be a
+  required check of the integration branch: pin its source to GitHub Actions, since anyone with write access can post a
+  status. A merge made without the gate and without an override gets a comment asking the operator for the reason, and
+  the dashboard counts both. A resolved review thread fires no event: run the gate before merging anyway.
+  **Human-docs-only PR** (#234): the label `review: bypass` replaces the adversarial verdict when there is no verdict
+  and every changed file, and the former name of a renamed one, is a human doc (`merge_gate.no_review_paths`:
+  `README.md`, `docs/*.md`, images under `docs/`) and none an agent or CI instruction (`review_required_paths`:
+  `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, `.claude/`, `.github/`, `plugins/`, `templates/`…, any case, always
+  reviewed); the models line reads `reviewer: none (review: bypass)`; the gate's workflow records the bypass on the PR
+  (who set the label, the files); without that job, say so on the PR. A verdict posted anyway still counts (CHANGES
+  REQUESTED or a stale APPROVED blocks). In the harness repository, `docs/` holds agent rules: its
+  `.harness/config.json` narrows the label to `README.md` and `communication/`.
+  Then run the label reconcile, once the project has it (#62). A report (a PR comment carrying
   `<!-- harness:report -->`, otherwise the PR body) keeps its `Open questions` section empty or `none`.
 - No new PR while one of your own has a review comment without a reply.
 - Before opening: search for duplicates (issues and PRs, open and closed) and for PRs that touch the same files.

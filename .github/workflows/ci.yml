@@ -6,11 +6,13 @@ on:
   push:
     branches: [main]
   pull_request:
+    # ready_for_review: a PR opened by the GITHUB_TOKEN (harness-sync.yml) starts no run; its CI starts on "Ready"
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions: {}
 
-concurrency:
-  group: ci-${{ github.ref }}
+concurrency:   # the draft state in the key: a run on a draft payload never cancels the "Ready" run (CI-BUDGET.md §2)
+  group: ci-${{ github.ref }}-${{ github.event.pull_request.draft || false }}
   cancel-in-progress: true
 
 jobs:
