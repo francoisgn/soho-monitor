@@ -57,6 +57,7 @@ An agent does not guess an intent: it reads it. Every work issue carries:
 | `### Summary` | "As <who>, I want <X> to do <Y>, so that <benefit>" | As a reader, I want the thread to reload by itself every 2 min, so that I can follow a discussion without a gesture |
 | `### Error behaviours` | Each invalid input, external failure, limit → expected result | Network down: discreet banner, last content kept, new attempt at the next interval |
 | `### Acceptance criteria` | Given / When / Then, one test per criterion | Given an open thread, when 2 min pass, then a single request is sent (source: …) |
+| `### Test plan (TDD)` | The tests written first, one per criterion: level, fixture, why red today | Unit: `reloadThread` sends one request after 2 min (fake clock), red: no timer yet |
 | `### Definition of done` | What must be true to close | Tests green in CI, doc updated, adversarial review APPROVED, validated on iPhone |
 | `### Success in production` | The signal that shows it works for users, and the expected noise that is not alarming; "Not applicable (<reason>)" for a library, docs, internal tooling | Thread reloads per session up, no rise in 5xx on `/thread`; a few timeouts on slow networks are expected |
 | `### Out of scope`, `### Sources` | What is not done; where the facts come from | — |
@@ -127,6 +128,7 @@ Format: `axis: value`, lowercase ASCII, no emoji.
 | `difficulty:` | `difficulty: trivial` fast tier · `difficulty: easy` solid tier · `difficulty: medium` strong tier · `difficulty: hard` frontier tier, reviewed by another model ([ORCHESTRATION](ORCHESTRATION.md) §2) | exactly one after triage, unless configured otherwise |
 | `status:` | `status: needs-triage` · `status: ready` · `status: claimed` (follows the `/claim`) · `status: blocked` (waits on something nameable that will end) · `status: on-hold` (held by a decision, not a dependency) · `status: needs-decision` (product decision) | exactly one on every open issue; removed on close |
 | `needs:` | `needs: host` requires the Mac, cloud sessions do not touch it · `needs: info` · `needs: review` | as needed |
+| `review:` | `review: bypass`: a PR of human docs only needs no adversarial verdict; the merge gate accepts it only if every changed file (and the former name of a renamed one) is a human doc (`README.md`, `docs/*.md`, images under `docs/`) and none an agent or CI instruction (`AGENTS.md`, `CLAUDE.md`, `SKILL.md`, `.claude/`, `.github/`, `plugins/`, `templates/`…, any case), and the gate's workflow records it on the PR ([CONVENTIONS](CONVENTIONS.md), merge procedure) | as needed, on a PR |
 | `lane:` (opt-in) | `lane: roadmap` · `lane: improvement` · `lane: nice-to-have` · `lane: drift`, a view of the PR's `Lane:` line ([CONVENTIONS](CONVENTIONS.md#lanes-drift-brief-milestone-gates-opt-in)); synced only with `lanes: true` | at most one |
 | Other | `direct-pr` · `dependencies` | as needed |
 | Project | in `labels.local.json`, e.g. `area: ux`, `type: lot`, `dashboard` (issue kept by `flow-report.yml`), `review: skip` (skips the review service), `compliance` (forces the compliance framework review, [COMPLIANCE](COMPLIANCE.md)) | per project |

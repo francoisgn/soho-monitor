@@ -43,8 +43,8 @@ by two separate triggers.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+concurrency:   # the draft state in the key: a run on a draft payload never cancels the "Ready" run (#231)
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft || false }}
   cancel-in-progress: true
 jobs:
   ci:
@@ -64,6 +64,15 @@ jobs:
     uses: ./.github/workflows/ci-jobs.yml
 ```
 - `ready_for_review` in the types: CI starts by itself on the move to "Ready".
+- **The draft state is part of the concurrency group.** A last push then "Ready" a few seconds later start two
+  runs: `synchronize` with a draft payload, `ready_for_review` with a ready one. In a single group, the one that
+  starts second cancels the other; when that is the draft run, the "Ready" run is cancelled and the macOS job is
+  skipped on a green head, with nothing red (#231). With the draft state in the key they are in two groups: the ready
+  run always completes. Pushes still cancel each other within a state (invariant 3). The cost: the run of the last
+  draft push finishes in parallel (Linux only, unless the draft carries the full-CI label); after a move back to
+  draft, a draft push no longer cancels a ready run still in progress. Both runs report on the head: read the ready
+  run's macOS job before merging, a skipped one counts as passed. A project with its own group key checks it
+  against this case.
 - Labels are handled in a **separate workflow**, with no workflow-level `concurrency`: another label (`ledger`,
   `status: claimed`…) only produces a skipped job under another name there, which does not cancel the CI in progress
   and does not publish a "skipped" required check on the head (a skipped job counts as passed for a required check,
