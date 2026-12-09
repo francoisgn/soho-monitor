@@ -17,6 +17,10 @@ Deviations from the Belayline harness, each with its reason. They win over `.har
   label, issue and PR hygiene jobs and the merge gate (`gate`; no `flow` dashboard, no `settings`);
   `harness-sync.yml` opens the weekly update PR. The harness's `docs/integrations/` is not vendored. Reason: the
   merge gate is wanted (#132), the rest is the cost named above.
+- **Merge gate not a required check; `review: bypass` off** (`.harness/config.json` › `merge_gate.no_review_paths:
+  []`): `merge-gate` stays out of the required checks of `main` until a pending upstream fix of the gate is synced,
+  and every PR needs a verdict, docs-only ones included. Reason: operator decision of 2026-12-09 on #134; the merge
+  procedure (#132) covers the gap by a check made by hand.
 - **README**: hand-written, with a feature/status table instead of the generated progress table
   (`README-STANDARD.md` not vendored). Reason: small repository. Its Excalidraw diagrams live in `docs/diagrams/`
   (`.excalidraw` source and SVG export, `scripts/export-diagrams.sh`).

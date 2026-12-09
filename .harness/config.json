@@ -89,7 +89,8 @@
     "body_lines": [
       "issue",
       "docs"
-    ]
+    ],
+    "no_review_paths": []
   },
   "compliance": [],
   "readme": {
