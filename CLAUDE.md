@@ -75,12 +75,13 @@ UI changes: run the bundled app and look at it (screenshot in the PR); a passing
 The author squash-merges its own PR, and only through this procedure (every PR an agent merges, #132):
 
 1. Ready for review, then `gh pr checks <pr> --watch --required` until the required checks are green.
-2. `GH_TOKEN=$(gh auth token) python3 .harness/scripts/merge-gate.py <pr>` (read-only). Merge only on `may merge`
-   (exit 0); `not ready` (exit 1), `could not check` (exit 2) or `waiting` (exit 3, CI still running) is never a go:
-   fix what it names and run it again.
+2. `GH_TOKEN=$(gh auth token) python3 .harness/scripts/merge-gate.py <pr> --repo francoisgn/soho-monitor
+   --ignore-check "gate / Merge gate"` (read-only; the ignored check is the gate's own job). Merge only on
+   `may merge` (exit 0); `not ready` (exit 1), `could not check` (exit 2) or `waiting` (exit 3: CI still running is
+   the only missing line) is never a go: fix what it names, or wait, and run it again.
 3. By hand, until a pending upstream fix of the gate is synced (`merge-gate` is not a required check meanwhile,
    AGENTS.md): every adversarial verdict line on the PR was posted by the owner account, `francoisgn`. Comments:
-   `gh api repos/francoisgn/soho-monitor/issues/<pr>/comments --paginate --jq '.[] | select(.body | test("\\*\\*Adversarial review")) | .user.login'`;
+   `gh api repos/francoisgn/soho-monitor/issues/<pr>/comments --paginate --jq '.[] | select((.body // "") | test("\\*\\*Adversarial review")) | .user.login'`;
    reviews: the same on `pulls/<pr>/reviews`. Any other author: do not merge, tell the operator.
 4. `gh pr merge <pr> --squash --match-head-commit <the 40-character sha the gate printed> --delete-branch`.
 
