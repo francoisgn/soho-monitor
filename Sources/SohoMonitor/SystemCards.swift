@@ -8,84 +8,83 @@ private enum Compact {
     static let sparklineHeight: CGFloat = 22
 }
 
-/// The CPU card: total usage, chip name, core pills, thin bar and history.
+/// The CPU card: total usage, chip name, thin bar, history and core pills.
 struct CPUCard: View {
-    var status: MetricStatus<CPUUsage>
-    var history: [Double]
-    var info: CPUInfo
+    let card: MetricCardModel
 
     var body: some View {
-        let usage: CPUUsage? = if case .value(let usage) = status { usage } else { nil }
-        let tint = CardColor.tint(usage?.level ?? .normal, accent: CardColor.cpu)
-        GlassCard(accent: CardColor.cpu, spacing: Compact.spacing, padding: Compact.padding) {
-            MetricHeader(
-                symbol: "cpu", title: "CPU", subtitle: info.name ?? " ", figure: PercentFormat.whole(usage?.total),
-                tint: tint, compact: true
-            )
-            .help(usage.map(Self.detail) ?? "")
-            ThinBar(fraction: usage?.total, tint: tint)
-            // No value now: no old history either, next to a dash.
-            Sparkline(
-                values: usage == nil ? [] : history, capacity: SystemModel.historyCapacity, tint: tint,
-                height: Compact.sparklineHeight)
-            PillRow(pills: StatusPill.pills(for: status) + info.pills.map { InfoPill(text: $0) })
-        }
-    }
-
-    private static func detail(_ usage: CPUUsage) -> String {
-        "User \(PercentFormat.whole(usage.user)) · System \(PercentFormat.whole(usage.system))"
+        MetricCard(card: card, symbol: "cpu", title: "CPU", accent: CardColor.cpu)
     }
 }
 
-/// The memory card: used share, used / total, pressure and swap pills, thin bar and history.
+/// The memory card: used share, used / total, thin bar, history, pressure and swap pills.
 struct MemoryCard: View {
-    var status: MetricStatus<MemoryReading>
-    var history: [Double]
+    let card: MetricCardModel
 
     var body: some View {
-        let reading: MemoryReading? = if case .value(let reading) = status { reading } else { nil }
-        let tint = CardColor.tint(reading?.level ?? .normal, accent: CardColor.memory)
-        GlassCard(accent: CardColor.memory, spacing: Compact.spacing, padding: Compact.padding) {
-            MetricHeader(
-                symbol: "memorychip", title: "Memory", subtitle: reading?.usedOfTotal ?? " ",
-                figure: PercentFormat.whole(reading?.usedFraction), tint: tint, compact: true
-            )
-            .help(reading?.breakdown ?? "")
-            ThinBar(fraction: reading?.usedFraction, tint: tint)
-            Sparkline(
-                values: reading == nil ? [] : history, capacity: SystemModel.historyCapacity, tint: tint,
-                height: Compact.sparklineHeight)
-            PillRow(pills: StatusPill.pills(for: status) + Self.pills(reading))
-        }
-    }
-
-    private static func pills(_ reading: MemoryReading?) -> [InfoPill] {
-        guard let reading else { return [] }
-        var pills: [InfoPill] = []
-        if let pressure = reading.pressure {
-            // The short label keeps the pressure and swap pills on one line; hover and VoiceOver get the full name.
-            let full = "Memory \(pressure.label.lowercased())"
-            pills.append(
-                InfoPill(
-                    text: pressure.shortLabel, tint: CardColor.tint(reading.level, accent: CardColor.memory),
-                    help: full, spoken: full))
-        }
-        if let swap = reading.swapText {
-            pills.append(InfoPill(text: swap, help: reading.swap.map { "Swap file: \(MemoryFormat.short($0.total))" }))
-        }
-        return pills
+        MetricCard(card: card, symbol: "memorychip", title: "Memory", accent: CardColor.memory)
     }
 }
 
-/// "Sampling…" while loading; after a failure, the reason itself in a red pill (truncated, whole text on hover);
-/// nothing once there is a value.
-enum StatusPill {
-    static func pills<Value>(for status: MetricStatus<Value>) -> [InfoPill] {
-        switch status {
-        case .loading: [InfoPill(text: "Sampling…")]
-        case .value: []
-        case .unavailable(let reason):
-            [InfoPill(text: reason, tint: CardColor.critical, help: "Unavailable: \(reason)")]
+/// A compact card. Its body reads only the header; the bar, the line and the pills read their own property in their
+/// own view, so a tick that changes only the line redraws only the line (#107).
+private struct MetricCard: View {
+    let card: MetricCardModel
+    let symbol: String
+    let title: String
+    let accent: Color
+
+    var body: some View {
+        let header = card.header
+        let tint = CardColor.tint(header.level, accent: accent)
+        GlassCard(accent: accent, spacing: Compact.spacing, padding: Compact.padding) {
+            MetricHeader(
+                symbol: symbol, title: title, subtitle: header.subtitle, figure: header.figure, tint: tint,
+                compact: true
+            )
+            .help(header.help)
+            CardBar(card: card, tint: tint)
+            CardLine(card: card, tint: tint)
+            CardPills(card: card, accent: accent)
+        }
+    }
+}
+
+private struct CardBar: View {
+    let card: MetricCardModel
+    let tint: Color
+
+    var body: some View {
+        ThinBar(fraction: card.fraction, tint: tint)
+    }
+}
+
+private struct CardLine: View {
+    let card: MetricCardModel
+    let tint: Color
+
+    var body: some View {
+        Sparkline(
+            values: card.line, capacity: SystemModel.historyCapacity, tint: tint, height: Compact.sparklineHeight)
+    }
+}
+
+private struct CardPills: View {
+    let card: MetricCardModel
+    let accent: Color
+
+    var body: some View {
+        PillRow(
+            pills: card.pills.map { pill in
+                InfoPill(text: pill.text, tint: color(pill.tint), help: pill.help, spoken: pill.spoken)
+            })
+    }
+
+    private func color(_ tint: CardPill.Tint?) -> Color? {
+        switch tint {
+        case nil: nil
+        case .critical: CardColor.critical
+        case .level(let level): CardColor.tint(level, accent: accent)
         }
     }
 }
@@ -97,9 +96,9 @@ struct SystemCards: View {
     var body: some View {
         // Same height for both cards, whatever their pills.
         HStack(alignment: .top, spacing: 10) {
-            CPUCard(status: model.cpu, history: model.cpuHistory, info: model.cpuInfo)
+            CPUCard(card: model.cpuCard)
                 .frame(maxHeight: .infinity, alignment: .top)
-            MemoryCard(status: model.memory, history: model.memoryHistory)
+            MemoryCard(card: model.memoryCard)
                 .frame(maxHeight: .infinity, alignment: .top)
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -126,6 +125,19 @@ private enum PreviewData {
         .value(CPUUsage(total: total, user: total * 0.7, system: total * 0.3, perCore: []))
     }
 
+    @MainActor static func cpuCard(_ status: MetricStatus<CPUUsage>, history: [Double]) -> CPUCard {
+        CPUCard(
+            card: MetricCardModel(
+                MetricCardState(
+                    capacity: SystemModel.historyCapacity, display: .cpu(status, info: info), history: history)))
+    }
+
+    @MainActor static func memoryCard(_ status: MetricStatus<MemoryReading>, history: [Double]) -> MemoryCard {
+        MemoryCard(
+            card: MetricCardModel(
+                MetricCardState(capacity: SystemModel.historyCapacity, display: .memory(status), history: history)))
+    }
+
     static func memory(usedPages: UInt64, pressure: MemoryPressure?) -> MetricStatus<MemoryReading> {
         let pages = VMPageCounts(
             free: 0, active: usedPages, inactive: 0, speculative: 0, wired: 80_000, compressed: 40_000, purgeable: 0,
@@ -140,26 +152,25 @@ private enum PreviewData {
 #Preview("States") {
     VStack(spacing: 10) {
         HStack(alignment: .top, spacing: 10) {
-            CPUCard(status: PreviewData.cpu(0.23), history: PreviewData.wave(0.25, 0.12), info: PreviewData.info)
-            MemoryCard(
-                status: PreviewData.memory(usedPages: 400_000, pressure: .normal), history: PreviewData.wave(0.5, 0.05))
+            PreviewData.cpuCard(PreviewData.cpu(0.23), history: PreviewData.wave(0.25, 0.12))
+            PreviewData.memoryCard(
+                PreviewData.memory(usedPages: 400_000, pressure: .normal), history: PreviewData.wave(0.5, 0.05))
         }
         HStack(alignment: .top, spacing: 10) {
-            CPUCard(status: PreviewData.cpu(0.78), history: PreviewData.wave(0.7, 0.15), info: PreviewData.info)
-            MemoryCard(
-                status: PreviewData.memory(usedPages: 800_000, pressure: .warning), history: PreviewData.wave(0.8, 0.05)
+            PreviewData.cpuCard(PreviewData.cpu(0.78), history: PreviewData.wave(0.7, 0.15))
+            PreviewData.memoryCard(
+                PreviewData.memory(usedPages: 800_000, pressure: .warning), history: PreviewData.wave(0.8, 0.05)
             )
         }
         HStack(alignment: .top, spacing: 10) {
-            CPUCard(status: PreviewData.cpu(0.96), history: PreviewData.wave(0.9, 0.08), info: PreviewData.info)
-            MemoryCard(
-                status: PreviewData.memory(usedPages: 900_000, pressure: .critical),
+            PreviewData.cpuCard(PreviewData.cpu(0.96), history: PreviewData.wave(0.9, 0.08))
+            PreviewData.memoryCard(
+                PreviewData.memory(usedPages: 900_000, pressure: .critical),
                 history: PreviewData.wave(0.9, 0.04))
         }
         HStack(alignment: .top, spacing: 10) {
-            CPUCard(
-                status: .unavailable("host_processor_info: (os/kern) failure"), history: [], info: PreviewData.info)
-            MemoryCard(status: .loading, history: [])
+            PreviewData.cpuCard(.unavailable("host_processor_info: (os/kern) failure"), history: [])
+            PreviewData.memoryCard(.loading, history: [])
         }
     }
     .frame(width: 420)

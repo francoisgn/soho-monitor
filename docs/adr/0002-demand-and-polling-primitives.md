@@ -34,7 +34,7 @@ differently (`setDemand(Bool)` for the system cards, `setDemand(PanelDemand)` fo
    sleep: it restarts its loop rather than waking it.
 3. **`DemandGate<Token>`** (Core, `Scheduling/DemandGate.swift`, main actor): holds one token while demand is
    wanted, one acquire or release at a time, whatever the order and speed of the toggles; `settled()` waits until
-   the token held matches the last wish. `SystemModel` (two metric tokens) and `SynologyModel` (one token per
+   the token held matches the last wish. `SystemModel` (one token: CPU and memory are one metric since #107) and `SynologyModel` (one token per
    poller; a rebuild drops the old poller's gate, and the old DSM session is closed once that gate has released)
    use it.
 4. **One verb**: every module model takes `setDemand(_: PanelDemand)` and decides what the three cases mean for it.
