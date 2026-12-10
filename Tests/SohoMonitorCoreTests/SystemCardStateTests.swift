@@ -138,20 +138,29 @@ private enum Fixture {
 }
 
 @Suite struct SystemCardsStateTests {
-    @Test func aCPUSampleLeavesTheMemoryCardUntouched() {
+    /// Both cards showing a value, as on a running panel: a part left nil must not fall back to "Sampling…".
+    private static func running() -> SystemCardsState {
         var state = SystemCardsState(info: Fixture.info, capacity: 120)
-        let changes = state.apply(SystemSample(cpu: .value(Fixture.cpu(0.3)), memory: nil))
+        _ = state.apply(SystemSample(cpu: .value(Fixture.cpu(0.3)), memory: .value(Fixture.memory(usedPages: 400_000))))
+        return state
+    }
+
+    @Test func aCPUSampleLeavesTheMemoryCardUntouched() {
+        var state = Self.running()
+        let memory = state.memory
+        let changes = state.apply(SystemSample(cpu: .value(Fixture.cpu(0.5)), memory: nil))
         #expect(!changes.cpu.isEmpty)
         #expect(changes.memory.isEmpty)
-        #expect(state.memory.display == .memory(.loading))
+        #expect(state.memory == memory)
     }
 
     @Test func aMemorySampleLeavesTheCPUCardUntouched() {
-        var state = SystemCardsState(info: Fixture.info, capacity: 120)
-        let changes = state.apply(SystemSample(cpu: nil, memory: .value(Fixture.memory(usedPages: 400_000))))
+        var state = Self.running()
+        let cpu = state.cpu
+        let changes = state.apply(SystemSample(cpu: nil, memory: .value(Fixture.memory(usedPages: 500_000))))
         #expect(changes.cpu.isEmpty)
         #expect(!changes.memory.isEmpty)
-        #expect(state.cpu.display == .cpu(.loading, info: Fixture.info))
+        #expect(state.cpu == cpu)
     }
 
     @Test func oneTickAppliesBothCards() {

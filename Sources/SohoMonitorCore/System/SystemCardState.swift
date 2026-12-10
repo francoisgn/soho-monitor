@@ -147,8 +147,8 @@ public struct MetricCardDisplay: Sendable, Equatable {
     }
 }
 
-/// One compact card's state: what it shows and its history. `apply` says which parts changed, so the app writes
-/// only those (an equal value written to an observable property would still invalidate its readers).
+/// One compact card's state: what it shows and its history. `apply` compares display values (figure, texts, level,
+/// pills), not raw readings, and says which parts changed, so the app writes only those.
 public struct MetricCardState: Sendable, Equatable {
     /// The parts of a card the app observes separately.
     public struct Changes: OptionSet, Sendable {
