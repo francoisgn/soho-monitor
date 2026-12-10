@@ -27,3 +27,9 @@ Deviations from the Belayline harness, each with its reason. They win over `.har
 - **Commits**: `<zone>: <message>` (see `CLAUDE.md`). Reason: the maintainer's convention across repositories.
 - **Agent naming** (`ORCHESTRATION.md` §7) is optional; the `Claude-Session:` trailer identifies the session.
 - **Branch types**: `bootstrap` is allowed in addition to the harness types (`.harness/config.json`).
+
+## Merging
+
+No merge without an adversarial APPROVED naming the exact head, checked by `.harness/scripts/merge-gate.py`, and,
+until the pending upstream fix is synced, verdicts posted by the owner account only: procedure and rules in
+`CLAUDE.md` › Merging (they apply to every agent).
