@@ -14,15 +14,22 @@ Why this mechanism (vendoring + plugin + reusable workflows) and its limits: [AD
 | `.harness/hooks/guard-git.py`, `session-start.sh` | copy | Harness |
 | `.harness/hooks/pre-commit-secrets.sh` | copy | Harness: optional git pre-commit secret scan (gitleaks when installed), never installed by the sync ([CI-BUDGET](CI-BUDGET.md#3-security-baseline) §3) |
 | `.claude/skills/<skill>/SKILL.md` | copy | Harness (`/intent`, `/lot-start`, `/lot-finish`, `/review-round`, `/feedback-triage`, `/lessons-check`, `/lesson-propose`, `/compliance-review`, `/status-report`, `/harness-update`) |
-| `.claude/agents/*.md` | copy | Harness: `adversarial-reviewer`, `issue-steward`, `doc-steward`, `flow-monitor`, `compliance-*` (exclude the compliance frameworks you do not need) |
+| `.claude/agents/*.md` | copy | Harness: `adversarial-reviewer`, `issue-steward`, `doc-steward`, `flow-monitor`, `compliance-*` (only those `compliance` enables in `.harness/config.json`, [COMPLIANCE](COMPLIANCE.md) §2) |
 | `.harness/scripts/flow-metrics.py` | copy | Harness: flow dashboard (`flow-report.yml`, `/status-report`) |
-| `.harness/scripts/merge-gate.py` | copy | Harness: merge gate, "may merge now" or why not (CONVENTIONS.md §Pull requests); needs `flow-metrics.py` next to it |
-| `.harness/scripts/readme-progress.py` | copy | Harness: README progress table generated from the issues (`/readme-update`) |
-| `.harness/scripts/issue-reconcile.py` | copy | Harness: `status:` labels brought in line with issues, PRs and claims, no workflow needed (session start, after a merge, `issue-reconcile.yml`); imports `readme-progress.py` |
+| `.harness/scripts/pr-kpis.py` | copy | Harness: friction KPIs of merged PRs and their bottlenecks, run on demand by the orchestrator ([FINOPS](FINOPS.md) §4); needs `flow-metrics.py` next to it; reads the `kpis` blocks only with `pr_kpis.enabled` |
+| `.harness/scripts/merge-gate.py` | copy | Harness: merge gate, "may merge now" or why not (CONVENTIONS.md §Pull requests); needs `flow-metrics.py` and `pr-issue-line.py` next to it |
+| `.harness/scripts/pr-issue-line.py` | copy | Harness: the one parser of a PR's issue line, `Closes/Refs #n` (CONVENTIONS.md §Pull requests); imported by `merge-gate.py` and `readme-progress.py` |
+| `.harness/scripts/readme-progress.py` | copy | Harness: README progress table generated from the issues (`/readme-update`); needs `pr-issue-line.py` next to it |
+| `.harness/scripts/issue-reconcile.py` | copy | Harness: `status:` labels brought in line with issues, PRs and claims, no workflow needed (session start, after a merge, `issue-reconcile.yml`); imports `readme-progress.py` (and so `pr-issue-line.py`) |
 | `.harness/scripts/decisions-check.py` | copy | Harness: `docs/DECISIONS.md` has at most one decision in force per scope key (`docs-security.yml`, input `decisions`) |
+| `.harness/scripts/toolchain-parity.py` | copy | Harness: the cloud setup script (default `scripts/cloud-setup.sh`) pins the toolchain versions the workflows pin (`docs-security.yml`, input `toolchain-parity`; patterns and exceptions in `.harness/config.json` › `toolchain_parity`) |
+| `.harness/scripts/xcodebuild-signing.py` | copy | Harness: no `xcodebuild` call in a workflow or script signs (`-allowProvisioningUpdates`, or a build without `CODE_SIGNING_ALLOWED=NO`); nothing to check without Xcode (`docs-security.yml`, input `xcodebuild-signing`; a signed release build and the switch in `.harness/config.json` › `xcodebuild_signing`) |
+| `.harness/scripts/ghas-check.py` | copy | Harness: a private or internal repository does not call `github/codeql-action` or `actions/dependency-review-action` without the licence (`docs-security.yml`, input `ghas`; `.harness/config.json` › `ghas.licensed: true` when it is bought; visibility from `github.event.repository.visibility`, else the API) |
 | `.harness/scripts/job-timeout.py` | copy | Harness: every job of `.github/workflows/` that runs steps has `timeout-minutes` (`docs-security.yml`, input `job-timeout`; exceptions and ceiling in `.harness/config.json` › `job_timeout`) |
 | `.harness/scripts/orch-state.py`, `.harness/templates/child-report.md` | copy | Harness: the orchestrator's State comment on its memory issue, and the report template a child posts on its PR ([ORCHESTRATION](ORCHESTRATION.md) §8); the script needs `decisions-check.py` and `flow-metrics.py` next to it |
 | `.harness/scripts/doc-steward.py` | copy | Harness: doc steward's "anything to fold?" decision, the one-fold-at-a-time guard (`fold-guard`), the `note` helper, docs PR body and weekly audit issues (`doc-steward.yml`) |
+| `.harness/scripts/archive-artifact.py` | copy | Harness: binary delivery artefacts as a release asset plus off-git storage, and the end-of-lot check of `/lot-finish` ([BRANCHING-RELEASE](BRANCHING-RELEASE.md#binary-artefacts)) |
+| `.harness/lanes/` (`labels.json`, `drift.yml`, `ROADMAP.md`) | copy | Harness: lanes, drift brief, milestone gates; inert until the project opts in ([below](#optional-lanes-drift-brief-milestone-gates)) |
 | `.claude/settings.json` | merge | Project; the harness only **adds** its two hooks if they are missing |
 | `CLAUDE.md`, `AGENTS.md` | marked block | Project, except the block `<!-- harness:begin harness -->…<!-- harness:end harness -->` |
 | `.harness/config.json`, `.github/labels.local.json`, issue and PR templates, `docs/lots/TEMPLATE.md`, `docs/DECISIONS.md`, `.markdownlint-cli2.jsonc`, `.coderabbit.yaml`, `.github/workflows/harness.yml`, `.github/workflows/harness-sync.yml` | seed | Project: created if missing, never rewritten (except the `@vX.Y.Z` references of `harness.yml`) |
@@ -41,7 +48,7 @@ to the session; on the Mac: `gh auth login && gh auth setup-git`).
    ```
 2. **Fetch the harness** at a tag, next to the project:
    ```bash
-   git clone --depth 1 --branch v0.4.0 https://github.com/francoisgn/belayline-agentic-harness.git ../belayline
+   git clone --depth 1 --branch v0.10.0 https://github.com/francoisgn/belayline-agentic-harness.git ../belayline
    ```
 3. **Look before writing**, then apply:
    ```bash
@@ -79,6 +86,9 @@ to the session; on the Mac: `gh auth login && gh auth setup-git`).
    moved; no `### Ledger`: tooling).
 7. **After the merge** (operator): run the "Harness" workflow by hand (`workflow_dispatch`) to create the labels;
    upload the social preview (Settings → General → Social preview);
+   create the secret `REPO_ADMIN_TOKEN` (fine-grained token, this repository only, "Administration: read and write",
+   [§Repository settings](#repository-settings-as-code)), or set `require_token: false` on the `settings` job: the first push
+   fails that job otherwise;
    if this harness repository is private, check Actions access ([ADR 0001](adr/0001-distribution-mechanism.md)).
 
 ### Integration branch that is not the default branch
@@ -119,6 +129,33 @@ adopted, a later sync never stops: it prints a 🟠 line.
   repository variable `HARNESS_SYNC_WORKFLOWS=true`);
 - with `GITHUB_TOKEN` alone: Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests".
 
+### Optional: lanes, drift brief, milestone gates
+For a project with more PRs than its maintainers can read one by one ([CONVENTIONS](CONVENTIONS.md#lanes-drift-brief-milestone-gates-opt-in)).
+Nothing changes for a project that skips this: the files under `.harness/lanes/` are inert, both inputs default to
+`false`. To turn it on (an admin, once):
+1. a roadmap document with ids (default `docs/ROADMAP.md`; format: `.harness/lanes/ROADMAP.md`), merged first;
+2. in `harness.yml`, job `pr`: `lanes: true` (and `roadmap-file: <path>` if not `docs/ROADMAP.md`);
+3. optional: in the PR template, a `Lane:` line and the drift brief (commented example in the seeded template);
+4. optional: `cp .harness/lanes/drift.yml .github/ISSUE_TEMPLATE/`; job `labels`: `lanes: true` to create the
+   `lane:` labels (add `lane` to issue-hygiene's required axes only if every issue must carry one).
+
+Once on, every ready PR already open fails the check until its body gets a `Lane:` line: announce it, or turn it
+on right after a merge wave. Off again: remove `lanes: true`. The labels stay (the sync never deletes); remove them by hand if unwanted.
+
+### Optional: batches by intent
+For a project whose maintainers cannot review and merge PR by PR: one roadmap row is delivered as small slices into
+a `batch/<key>` branch, then reviewed, tested and merged once ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in)).
+Nothing changes for a project that skips this: `batch-prefix` defaults to empty and `batches.enabled` to `false`.
+To turn it on (an admin, once):
+1. in `harness.yml`, job `pr`: `batch-prefix: "batch/"` (with `lanes: true`, a batch is keyed by a roadmap id:
+   `batch/<id>`, the id present in the roadmap; an epic without a row cannot have a batch);
+2. in `.harness/config.json`: `"batches": { "enabled": true, "prefix": "batch/" }` (the merge gate);
+3. the CI: the full suite on PRs into the integration branch (a `pull_request: branches: [<integration>]` filter
+   already skips slices), the tests the project wants on pushes to `batch/**`, so a slice that breaks another shows;
+4. optional: a ruleset on `batch/**` (PR required, no force-push).
+
+Off again: remove both settings; open slices keep working as ordinary PRs into a branch.
+
 ### Optional: the plugin for local sessions
 In a repository that has adopted the harness, the vendored skills and hooks are enough (and work in the cloud). The
 plugin is useful on the Mac for repositories **not yet** adopted:
@@ -127,8 +164,8 @@ claude plugin marketplace add francoisgn/belayline-agentic-harness
 claude plugin install belayline@belayline        # user scope
 ```
 Its skills are then called `/belayline:lot-start`, etc. Automatic update: `/plugin` → Marketplaces →
-Belayline → Enable auto-update. To declare it in a repository (local sessions only; a cloud session
-ignores it), add to `.claude/settings.json`, with `ref` set to a harness tag:
+Belayline → Enable auto-update. To declare it in a repository that has **not** adopted the harness (local sessions
+only; a cloud session ignores it), add to `.claude/settings.json`, with `ref` set to a harness tag:
 ```json
 {
   "extraKnownMarketplaces": {
@@ -141,8 +178,21 @@ The plugin is named `belayline` on `master` and in every tag after v0.3.0
 ([ADR 0004](adr/0004-plugin-named-belayline.md)). With `ref` v0.3.0 or earlier it is `belay@belayline`, with skills
 `/belay:<skill>`. A marketplace added without `ref` follows `master`; refresh it with
 `claude plugin marketplace update belayline`.
-In an adopted repository, prefer **not** to enable it (the skills would exist twice, `/lot-start` and
-`/belayline:lot-start`).
+In an adopted repository, **do not enable it**: with the vendored `.claude/skills/` and `.claude/agents/` present, a
+plugin installed at user scope lists every skill and every agent twice (`/lot-start` and `/belayline:lot-start`,
+`doc-steward` and `belayline:doc-steward`), about 1,900 tokens of descriptions in every session for nothing.
+Checked on 2026-12-02 with Claude Code 2.1.334, plugin installed at user scope, skills and agents vendored in a test
+project: the `skills` and `agents` lists of the session `init` event (`claude -p … --output-format stream-json
+--verbose`) held both names, and held only the bare ones once the plugin was disabled as below. This agrees with the
+official docs: a plugin skill is namespaced `/plugin-name:skill-name`, so "both load" when a project skill has the same
+name ([Skills › Resolve skills that share a name](https://code.claude.com/docs/en/skills)). To keep the user-scope
+plugin out of one project, set it to `false` there; the local setting overrides the project one, which overrides the
+user one ([Plugin loading › Find where a plugin is enabled](https://code.claude.com/docs/en/plugins/loading)):
+```json
+{ "enabledPlugins": { "belayline@belayline": false } }
+```
+in `.claude/settings.local.json` (yours alone; `harness-sync.sh` normally gitignores it) or in the committed
+`.claude/settings.json` (everyone's), then `/reload-plugins` or a new session. (A managed policy or the `--settings` flag still wins over both files.)
 
 ## Updates
 - Skill `/harness-update` (step-by-step guide), or by hand:
@@ -187,8 +237,12 @@ Other keys, read by the hooks and the skills (missing: default values):
 | `labels.model_prefixes` | `["difficulty:"]` | Prefixes of the model-tier labels; `[]` = no such axis (tier deduced from the text and the routing) |
 | `labels.size_prefixes` | `[]` | Prefixes of the size labels when the project has a separate size axis (e.g. `["size:"]`); `[]` = no such axis |
 | `default_branch_check` | `true` | When `integration_branch` is not the repository's default branch (GitHub runs `issues`, `issue_comment`, `pull_request_target` and `schedule` workflows from the default branch only), a first adoption stops and later syncs, the session start and `pr-hygiene.yml` print a 🟠 warning ([above](#integration-branch-that-is-not-the-default-branch)); `false` does neither (the adoption says once what will not run) |
-| `merge_gate.required_labels`, `merge_gate.security_labels`, `merge_gate.body_lines` | `[]`, `["type: security"]`, `["issue", "claim", "docs"]` | Merge gate (`merge-gate.py`, [CONVENTIONS](CONVENTIONS.md) §Pull requests): labels a PR needs before merge, labels that block until the operator decides, PR body lines checked; `[]` leaves the line out |
+| `merge_gate.required_labels`, `merge_gate.security_labels`, `merge_gate.body_lines` | `[]`, `["type: security"]`, `["issue", "claim", "docs", "models"]` | Merge gate (`merge-gate.py`, [CONVENTIONS](CONVENTIONS.md) §Pull requests): labels a PR needs before merge, labels that block until the operator decides, PR body lines checked (`models`: the `Author model: … · reviewer: …` line is present and the two models differ); `[]` leaves the line out |
 | `ledger.enabled`, `ledger.label`, `ledger.fold_command` | `false`, `"ledger"`, `""` | Ledger ([CONVENTIONS](CONVENTIONS.md) §Ledger): `### Ledger` section of the PRs (the entry), label the steward marks `<label>: done`, the steward's fold command |
+| `artifacts.items`, `artifacts.storage_root`, `artifacts.production_check` | `{}`, `""`, `""` | Binary delivery artefacts ([BRANCHING-RELEASE](BRANCHING-RELEASE.md#binary-artefacts)): each artefact `archive-artifact.py` may archive (`publishable`: may be attached in a public repository; `sensitive`: never in a release), the storage root (the variable `HARNESS_ARTIFACT_STORAGE` wins; keep a personal path out of the repository), the project's command that says whether the latest archived version matches production (`ARTIFACT_NAME` set; exit 0 yes, 1 no). `{}`: no artefact, the `/lot-finish` check is skipped |
+| `post_merge_verification.enabled`, `post_merge_verification.max_checks` | `false`, `3` | Off: the merge closes the issue. `true` (teams with SLOs and metrics an agent can read): the PR says `Refs #n`, the agent checks the issue's "Success in production" after the merge, at most `max_checks` times, posts the evidence and closes the issue once verified, else hands it to a human; needs an `Observability:` line in `AGENTS.md` ([METHODOLOGY](METHODOLOGY.md) §2 bis). To keep it off: leave the key out or `false` |
+| `pr_kpis.enabled` | `false` | Off: no `kpis` block is asked and `pr-kpis.py` does not report its absence (it still reports the KPIs it derives). `true` (projects whose merges are the bottleneck): `/lot-finish` writes one `kpis` block in each PR body (review rounds, agent relaunches, tokens and cost when the tool reports them); the orchestrator runs `pr-kpis.py` for the bottlenecks ([FINOPS](FINOPS.md) §4). No check fails on it. To keep it off: leave the key out or `false` |
+| `batches.enabled`, `batches.prefix` | `false`, `"batch/"` | Off: no batch rule. `true` (with `batch-prefix` in `harness.yml`): the merge gate accepts a slice (PR into `<prefix><key>`) with no adversarial verdict, the intent review being given once on the batch PR, and asks the batch PR for no open slice ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in)). To keep it off: leave the key out or `false` |
 | `coderabbit.agent_requests_review` | `false` | `true`: `/review-round` posts `@coderabbitai review` itself, once per ready head the bot has not reviewed, never on a draft ([REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project) §5); `false`: it asks the operator |
 
 `.harness/config.json` is a project file (created once): a key added by a new version of the harness does not add
@@ -243,7 +297,9 @@ script `.harness/scripts/repo-settings.py`) applies it at merge:
 | `rulesets` | Rulesets managed by name (created or updated, never deleted automatically): default branch protection, required checks |
 
 - **Once, by the owner**: create a fine-grained token limited to the repository, "Administration: read and write",
-  and store it as the repository secret `REPO_ADMIN_TOKEN`. Without it, the job warns and does nothing.
+  and store it as the repository secret `REPO_ADMIN_TOKEN`. Without it the job **fails** (on push, manual run and the Monday check) while
+  `.github/repo-settings.json` exists, so the gap is visible; a project that applies settings by hand on purpose sets
+  `require_token: false` on the `settings` job (the job then only warns, when the settings file exists). Part of the adoption checklist.
 - **Drift**: every Monday the job compares the repository to the file and fails if a setting was changed by hand.
 - Required checks: the name of a direct job of a workflow triggered by `pull_request` (the check of a reusable
   workflow's job is called `caller / called`). A wrong name would block every PR: `check-framework.py` verifies it

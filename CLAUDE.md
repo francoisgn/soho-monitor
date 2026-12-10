@@ -3,7 +3,7 @@
 Instructions for coding agents (Claude Code reads this file; other agents read `AGENTS.md`). Product details: [README.md](README.md).
 
 <!-- harness:begin harness -->
-## Shared harness: Belayline 0.5.0-dev
+## Shared harness: Belayline 0.10.0
 
 This block is managed by `scripts/harness-sync.sh`, which lives in the [Belayline](https://github.com/francoisgn/belayline-agentic-harness) harness repository, not in this repository: do not edit it here (propose changes in the harness). To update: skill `/harness-update`, or, from the root of this repository, clone the harness at the wanted tag next to it (`git clone --depth 1 --branch vX.Y.Z https://github.com/francoisgn/belayline-agentic-harness.git ../belayline`) then run `../belayline/scripts/harness-sync.sh --target .` (`.harness/docs/ADOPTION.md` §Updates).
 
@@ -66,7 +66,37 @@ UI changes: run the bundled app and look at it (screenshot in the PR); a passing
 - Commits: `<zone>: <message>` in English (`disk:`, `system:`, `ui:`, `config:`, `synology:`, `unifi:`, `claude:`,
   `build:`, `ci:`, `docs:`, `harness:`).
 - CI (`.github/workflows/ci.yml`): pre-commit on Linux, swift-format / build / tests / bundle on GitHub-hosted
-  `macos-26`, gitleaks on the full history. Never a self-hosted runner (public repository).
+  `macos-26`, gitleaks on the full history. Never a self-hosted runner (public repository). Harness workflows:
+  `harness.yml` (label, issue and PR hygiene, the `merge-gate` commit status) and `harness-sync.yml` (Monday: a
+  draft PR when a newer Belayline tag exists; its CI starts on the move to "Ready").
+
+## Merging
+
+The author squash-merges its own PR, and only through this procedure (every PR an agent merges, #132):
+
+1. Ready for review, then `gh pr checks <pr> --watch --required` until the required checks are green.
+2. `GH_TOKEN=$(gh auth token) python3 .harness/scripts/merge-gate.py <pr> --repo francoisgn/soho-monitor
+   --ignore-check "gate / Merge gate"` (read-only; the ignored check is the gate's own job). Merge only on
+   `may merge` (exit 0); `not ready` (exit 1), `could not check` (exit 2) or `waiting` (exit 3: CI still running is
+   the only missing line) is never a go: fix what it names, or wait, and run it again.
+3. By hand, until a pending upstream fix of the gate is synced (`merge-gate` is not a required check meanwhile,
+   AGENTS.md): every adversarial verdict line on the PR was posted by the owner account, `francoisgn`. Comments:
+   `gh api repos/francoisgn/soho-monitor/issues/<pr>/comments --paginate --jq '.[] | select((.body // "") | test("\\*\\*Adversarial review")) | .user.login'`;
+   reviews: the same on `pulls/<pr>/reviews`. Any other author: do not merge, tell the operator.
+4. `gh pr merge <pr> --squash --match-head-commit <the 40-character sha the gate printed> --delete-branch`.
+
+The gate wants an adversarial verdict line naming the **exact head**
+(`**Adversarial review (<model>): APPROVED** — head <sha>`, `.harness/docs/REVIEW-ROUNDS.md` §Traceability):
+
+- **Never merge on CHANGES REQUESTED**, even when the fix looks trivial: fix, then a new verdict on the new head.
+- **After APPROVED**, the gate keeps the approval across a merge of `main` that brings nothing but `main`'s content,
+  and across the nits the verdict asked for ("APPROVED, with nits" or a `Nits:` list) committed as `nits: <what>`
+  (at most 3 files and 20 lines in all, only files of the approved diff; REVIEW-ROUNDS.md §Convergence). Any other
+  commit makes the approval stale: a new verdict on the new head (a form-only delta gets a short confirmation on the
+  delta only, by the same reviewer).
+- **Override**: only the operator (admin) comments `/merge-override <sha> <reason>`; the gate then answers
+  `may merge` for that head and the reason stays on the PR. An agent never posts one.
+- No reviewer available (quota, outage): wait.
 
 ## Project-specific labels
 
