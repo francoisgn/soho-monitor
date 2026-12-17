@@ -71,9 +71,12 @@ UI changes: run the bundled app and look at it (screenshot in the PR); a passing
   draft PR when a newer Belayline tag exists; its CI starts on the move to "Ready").
 - CodeRabbit: `coderabbit-trigger.yml` posts `@coderabbitai review` once when a PR to `main` becomes ready (under 10
   stars CodeRabbit does not review on its own); never on later pushes: ask again by hand with the same comment. It
-  needs the secret `CODERABBIT_TRIGGER_TOKEN` (fine-grained token of the owner, "Pull requests: write"; CodeRabbit
-  ignores `github-actions[bot]`), set by the owner; without it the job only prints a notice, and with an expired or revoked one a warning: the job
-  never fails, so it never reddens the merge gate. Not a required check.
+  needs the secret `CODERABBIT_TRIGGER_TOKEN` (one fine-grained token of the owner shared by the owner's public
+  repositories that use the trigger, "Pull requests: read and write" only, kept in the owner's keychain, service
+  `github-coderabbit-trigger`, and KeePass; CodeRabbit ignores `github-actions[bot]`), set by the owner; without it
+  the job only prints a notice, and with an expired or revoked one a warning: the job never fails, so it never
+  reddens the merge gate. Not a required check. The free tier allows about 1 review per hour (CodeRabbit's review
+  footer): PRs that become ready within the same hour are queued or skipped; ask again later with the same comment.
 
 ## Merging
 
