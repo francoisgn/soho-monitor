@@ -76,7 +76,8 @@ UI changes: run the bundled app and look at it (screenshot in the PR); a passing
   `github-coderabbit-trigger`, and KeePass; CodeRabbit ignores `github-actions[bot]`), set by the owner; without it
   the job only prints a notice, and with an expired or revoked one a warning: the job never fails, so it never
   reddens the merge gate. Not a required check. The free tier allows about 1 review per hour (CodeRabbit's review
-  footer): PRs that become ready within the same hour are queued or skipped; ask again later with the same comment.
+  footer): the allowance, like the chat-message limit, is shared by all the owner's repositories, and a request over
+  it is dropped, not queued; ask again with `@coderabbitai review` after the time CodeRabbit gives.
 
 ## Merging
 
