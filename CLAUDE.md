@@ -69,6 +69,11 @@ UI changes: run the bundled app and look at it (screenshot in the PR); a passing
   `macos-26`, gitleaks on the full history. Never a self-hosted runner (public repository). Harness workflows:
   `harness.yml` (label, issue and PR hygiene, the `merge-gate` commit status) and `harness-sync.yml` (Monday: a
   draft PR when a newer Belayline tag exists; its CI starts on the move to "Ready").
+- CodeRabbit: `coderabbit-trigger.yml` posts `@coderabbitai review` once when a PR to `main` becomes ready (under 10
+  stars CodeRabbit does not review on its own); never on later pushes: ask again by hand with the same comment. It
+  needs the secret `CODERABBIT_TRIGGER_TOKEN` (fine-grained token of the owner, "Pull requests: write"; CodeRabbit
+  ignores `github-actions[bot]`), set by the owner; without it the job only prints a notice, and with an expired or revoked one a warning: the job
+  never fails, so it never reddens the merge gate. Not a required check.
 
 ## Merging
 
