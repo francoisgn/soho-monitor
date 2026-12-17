@@ -8,8 +8,11 @@ This repository follows the shared [Belayline](https://github.com/francoisgn/bel
 
 Deviations from the Belayline harness, each with its reason. They win over `.harness/docs/`.
 
-- **No dashboard, FinOps, stewards, compliance reviewers, operator decisions file or CodeRabbit.**
+- **No dashboard, FinOps, stewards, compliance reviewers or operator decisions file.**
   Reason: one maintainer, a small app; their cost exceeds their value here.
+- **CodeRabbit: one review per ready PR**, requested by `.github/workflows/coderabbit-trigger.yml` (under 10 stars
+  CodeRabbit never reviews on its own); settings in `.coderabbit.yaml` (no drafts, no review per push). Reason:
+  operator request of 2026-12-17 (#140): a free second review, at one request per PR.
 - **Scripts and workflows**: of `.harness/scripts/`, only the merge gate (`merge-gate.py`) and the two files it
   imports (`flow-metrics.py`, `pr-issue-line.py`) are vendored; the other scripts are listed in
   `.harness/config.json` › `exclude`, by name, so a script that a later release adds arrives with the weekly update
