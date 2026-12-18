@@ -20,7 +20,7 @@ memory and `/tmp` do not count.
 ## 2. The loop (one issue, one PR)
 
 1. **Issue**: clear title, then the **intent** (§2 bis): user story, error behaviours, acceptance criteria,
-   definition of done, sources. Mandatory labels (§4). Skill: `/intent`.
+   test plan (TDD), definition of done, sources. Mandatory labels (§4). Skill: `/intent`.
    Search for a duplicate before creating (titles, bodies, synonyms, open **and** closed issues and PRs); the
    oldest is the one to keep.
 2. **Ready?** All its dependencies are done, its inputs exist (data, screenshots, access), no product decision is

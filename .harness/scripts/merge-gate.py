@@ -4,6 +4,9 @@
 Read-only: it never merges. One line per check, `ok`, `missing` or `unchecked` (could not be read):
   PR open · not a draft · mergeable · CI green on the head sha (check runs and commit statuses)
   adversarial review APPROVED naming the head sha (an APPROVED on another sha is a "stale approval")
+  Only a verdict (review or comment) or a report comment whose author has `verdict_permission` (default write) counts;
+  the others are printed as ignored. An author whose permission cannot be read or understood (deleted account, unknown
+  role), on a verdict or report newer than every counted one, makes its line `unchecked`.
   no open review thread (a security thread: the operator decides) · no open question in the report
   required labels present · no security label (blocks until the operator decides) · PR body lines
 After an APPROVED head (#233), the approval is kept across a merge of a commit on the base branch whose result is the
@@ -29,7 +32,7 @@ given once on the batch PR (a negative or stale verdict on the slice still block
 
 Verdict lines are parsed by flow-metrics.py (`verdict_matches`, `HEAD_RE`), vendored next to this script: the
 dashboard and the gate read the same format (REVIEW-ROUNDS.md §Traceability), the latest adversarial verdict wins.
-The report is the latest PR comment that carries REPORT_MARKER, otherwise the PR body; its `Open questions` section
+The report is the latest PR comment that carries REPORT_MARKER (by an author with `verdict_permission`), otherwise the PR body; its `Open questions` section
 (a Markdown heading or a bold line) must be empty or say "none".
 
 Usage: merge-gate.py <pr> [--repo owner/name] [--config .harness/config.json] [--merged]
@@ -40,7 +43,8 @@ Exit codes: 0 may merge (the expected head sha is printed: pass it to the merge,
 Config (`.harness/config.json` › `merge_gate`, every key optional): `required_labels` (default none),
 `security_labels` (default ["type: security"]), `body_lines` (subset of issue, claim, docs, models; default all four);
 `accept_base_merges` and `accept_nits` (default true), `nit_max_files` (3), `nit_max_lines` (20),
-`override_permission` (none, read, triage, write, maintain, admin; default admin); `bypass_label` (default
+`override_permission` (none, read, triage, write, maintain, admin; default admin), `verdict_permission` (same
+scale; default write; an unknown value means write; below write, on a public repository, anyone's verdict counts); `bypass_label` (default
 "review: bypass"), `no_review_paths` (human docs it covers: README, docs/*.md, images under docs/; [] switches it off),
 `review_required_paths` (always reviewed: agent instruction files at any depth, SKILL.md, .harness/, .claude/,
 .github/, .cursor/, plugins/, templates/);
@@ -52,7 +56,8 @@ API (REST, 2022-11-28): GET /repos/{o}/{r}/pulls/{n} (docs.github.com/en/rest/pu
 /commits/{sha}/check-runs (rest/checks/runs#list-check-runs-for-a-git-reference), /commits/{sha}/status
 (rest/commits/statuses#get-the-combined-status-for-a-specific-reference), /pulls/{n}/commits, /compare/{a}...{b}
 (rest/commits/commits#compare-two-commits: `files[].sha`, `status`, `additions`, `deletions`) after a stale approval,
-/collaborators/{login}/permission (rest/collaborators/collaborators) for an override, with batches on
+/collaborators/{login}/permission (rest/collaborators/collaborators#get-repository-permissions-for-a-user: `role_name`
+keeps maintain and triage) for an override and for each verdict's author, with batches on
 /pulls?state=open&base={branch} (rest/pulls/pulls#list-pull-requests). Review threads: the REST review comments
 carry no resolution state, so they are read through GraphQL, POST /graphql, `PullRequest.reviewThreads.isResolved`
 (docs.github.com/en/graphql/reference/pulls); if that query fails, the line is `unchecked`. Standard library only.
@@ -78,7 +83,7 @@ OK, MISSING, UNCHECKED = "ok", "missing", "unchecked"
 REPORT_MARKER = "<!-- harness:report -->"
 DEFAULTS = {"required_labels": [], "security_labels": ["type: security"], "body_lines": ["issue", "claim", "docs", "models"],
             "accept_base_merges": True, "accept_nits": True, "nit_max_files": 3, "nit_max_lines": 20,
-            "override_permission": "admin", "bypass_label": "review: bypass",
+            "override_permission": "admin", "verdict_permission": "write", "bypass_label": "review: bypass",
             # Narrow on purpose: human-only docs. Patterns are fnmatch on the whole path (`*` crosses `/`), case-insensitive
             "no_review_paths": ["README.md", "*/README.md", "docs/*.md", "docs/*.png", "docs/*.jpg", "docs/*.jpeg",
                                 "docs/*.gif", "docs/*.webp", "docs/*.excalidraw"],
@@ -258,6 +263,57 @@ def latest_verdict(items):
     return verdict, head, body
 
 
+def permission_reader(http, repo):
+    """`read(login) -> permission` (none … admin), cached per login; raises FetchError when it cannot be read or is
+    none of PERMISSIONS. `role_name` keeps maintain and triage, which `permission` folds; an organisation's custom role
+    is a `role_name` of its own, then the base role in `permission` is used."""
+    cache = {}
+
+    def read(login):
+        if login not in cache:
+            answer = http(f"/repos/{repo}/collaborators/{urllib.parse.quote(login, safe='')}/permission") or {}
+            known = [p for p in (answer.get("role_name"), answer.get("permission")) if p in PERMISSIONS]
+            if not known:
+                raise FetchError(f"permission of @{login} not understood ({answer.get('role_name')}, "
+                                 f"{answer.get('permission')})")
+            cache[login] = known[0]
+        return cache[login]
+    return read
+
+
+def _rank(need, default):
+    return PERMISSIONS.index(need) if need in PERMISSIONS else PERMISSIONS.index(default)
+
+
+def by_author(entries, read_permission, gate):
+    """(kept [(at, item)], [why each other entry was ignored], time of the newest entry whose author's permission
+    could not be read, or None). `entries`: [(at, login, item)]. Only an author with `verdict_permission` (default
+    write) counts: anyone can comment on a public repository, so a verdict or a report is trusted by its author."""
+    need = gate.get("verdict_permission", "write")
+    rank = _rank(need, "write")
+    kept, ignored, unread = [], [], None
+    for at, login, item in entries:
+        try:
+            if not login:
+                raise FetchError("no author (deleted account?)")
+            perm = read_permission(login)
+        except FetchError as e:
+            ignored.append(f"@{login or '?'}: permission unreadable ({e})")
+            unread = max(unread or at, at)
+            continue
+        if PERMISSIONS.index(perm) < rank:
+            ignored.append(f"@{login} has {perm}, `{need}` is needed")
+            continue
+        kept.append((at, item))
+    return kept, ignored, unread
+
+
+def unread_wins(unread, kept):
+    """True when an entry whose author could not be judged is newer than every kept one: it may be the one that
+    wins, so the line cannot be judged (fail closed)."""
+    return unread is not None and unread >= max((at for at, _ in kept), default="")
+
+
 def check_approval(items, sha, after=None):
     """Latest adversarial verdict: APPROVED and naming the head `sha`. `after(head, body)`, when given, judges the
     commits that follow an APPROVED head: (True, detail) keeps the approval (base merges, declared nits)."""
@@ -355,13 +411,14 @@ def _walk(http, repo, pull, commits, idx, approved_full, verdict_body, gate, bas
     return True, " and ".join(parts) + " (#233)"
 
 
-def find_override(http, repo, comments, sha, gate):
+def find_override(http, repo, comments, sha, gate, read_permission=None):
     """(accepted (login, reason) or None, [why each other `/merge-override` was ignored]). An override is the
     operator's, annotated: it names the head it covers (no time-based guess: a status can be posted early and a branch
     can go back to an older head), a reason is mandatory, the author needs `override_permission`; the latest valid one
     wins."""
     need = gate.get("override_permission", "admin")
-    rank = PERMISSIONS.index(need) if need in PERMISSIONS else PERMISSIONS.index("admin")
+    rank = _rank(need, "admin")
+    read_permission = read_permission or permission_reader(http, repo)
     accepted, ignored = None, []
     for c in sorted(comments, key=lambda c: c.get("created_at") or ""):
         first = ((c.get("body") or "").strip().splitlines() or [""])[0].strip()
@@ -380,8 +437,7 @@ def find_override(http, repo, comments, sha, gate):
             ignored.append(f"@{login}: names {named[:7]}, the head is {sha[:7]}")
             continue
         try:
-            answer = http(f"/repos/{repo}/collaborators/{urllib.parse.quote(login)}/permission") or {}
-            perm = answer.get("role_name") or answer.get("permission")   # `permission` folds maintain/triage
+            perm = read_permission(login)
         except FetchError as e:
             ignored.append(f"@{login}: permission unreadable ({e})")
             continue
@@ -563,6 +619,8 @@ def evaluate(http, repo, number, gate, ledger, merged=False, ignore=()):
     add(f"CI green on head {sha[:7]}", check_ci(http, repo, sha, ignore))
 
     comments = []   # stays empty when they cannot be read: no override is then taken into account
+    read_permission = permission_reader(http, repo)
+    verdicts_ignored = []
     try:
         reviews = paged(http, f"/repos/{repo}/pulls/{number}/reviews?per_page={PER_PAGE}")
         comments = paged(http, f"/repos/{repo}/issues/{number}/comments?per_page={PER_PAGE}")
@@ -570,14 +628,21 @@ def evaluate(http, repo, number, gate, ledger, merged=False, ignore=()):
         add("adversarial review APPROVED on the head", (UNCHECKED, str(e)))
         add("no open question in the report", (UNCHECKED, str(e)))
     else:
-        items = [(r.get("body") or "", r["submitted_at"]) for r in reviews if r.get("submitted_at")]
-        items += [(c.get("body") or "", c.get("created_at") or "") for c in comments]
+        login = lambda x: (x.get("user") or {}).get("login")   # noqa: E731
+        is_verdict = lambda body: any(m.group(1) == "Adversarial" for m in flow.verdict_matches(body))   # noqa: E731
+        entries = [(r["submitted_at"], login(r), r.get("body") or "") for r in reviews if r.get("submitted_at")]
+        entries += [(c.get("created_at") or "", login(c), c.get("body") or "") for c in comments]
+        kept, why, unread = by_author([e for e in entries if is_verdict(e[2])], read_permission, gate)
+        verdicts_ignored += [f"verdict ignored: {w}" for w in why]
+        items = [(body, at) for at, body in kept]
         def after(approved, body):
             try:
                 return after_approval(http, repo, pull, pr_commits(), approved, body, gate)
             except FetchError as e:
                 return False, f"commits after it unreadable ({e})"
         approval = check_approval(items, sha, after)
+        if unread_wins(unread, kept):
+            approval = (UNCHECKED, "the latest verdict's author permission is unreadable")
         bypass = gate.get("bypass_label")
         if bypass and bypass in _labels(pull) and approval[0] == MISSING and approval[1] == NO_VERDICT:
             try:
@@ -588,7 +653,12 @@ def evaluate(http, repo, number, gate, ledger, merged=False, ignore=()):
         if slice_of and approval[0] == MISSING and approval[1] == NO_VERDICT:
             approval = (OK, f"slice of batch {slice_of}: the intent review is given once, on the batch PR")
         add("adversarial review APPROVED on the head", approval)
-        add("no open question in the report", check_questions(pull.get("body") or "", comments))
+        reports = [(c.get("created_at") or "", login(c), c) for c in comments if REPORT_MARKER in (c.get("body") or "")]
+        kept, why, unread = by_author(reports, read_permission, gate)
+        verdicts_ignored += [f"report ignored: {w}" for w in why]
+        add("no open question in the report",
+            (UNCHECKED, "the latest report's author permission is unreadable") if unread_wins(unread, kept) else
+            check_questions(pull.get("body") or "", [c for _, c in kept]))
 
     try:
         threads = [t for t in review_threads(http, repo, number) if not t.get("isResolved")]
@@ -623,8 +693,8 @@ def evaluate(http, repo, number, gate, ledger, merged=False, ignore=()):
     override, ignored = None, []
     comments_ = comments
     if any(OVERRIDE_RE.match(((c.get("body") or "").strip().splitlines() or [""])[0].strip()) for c in comments_):
-        override, ignored = find_override(http, repo, comments_, sha, gate)
-    return sha, rows, override, ignored
+        override, ignored = find_override(http, repo, comments_, sha, gate, read_permission)
+    return sha, rows, override, verdicts_ignored + [f"override ignored: {w}" for w in ignored]
 
 
 def run(argv=None, http=None, env=None, out=sys.stdout):
@@ -664,7 +734,7 @@ def run(argv=None, http=None, env=None, out=sys.stdout):
     for state, label, detail in rows:
         say(f"{state:<9} {label}" + (f": {detail}" if detail else ""))
     for why in ignored:
-        say(f"note      override ignored: {why}")
+        say(f"note      {why}")
     if any(r[0] == OK and r[2].startswith("review bypassed (label") for r in rows):
         # One line of its own, read by the gate's workflow to record the bypass on the PR (#234)
         say("bypass    review bypassed by label: the gate's workflow records it on the PR; without that job, say so on the PR")
