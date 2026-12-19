@@ -1,25 +1,45 @@
-# soho-monitor
+<!-- readme:banner slot: docs/assets/header.png (2560x720) to be made, house-style §2. Until then the README starts at the title. -->
+<!--
+<p align="center">
+  <img src="docs/assets/header.png" width="100%" alt="SoHo Monitor banner: the desktop panel with its CPU, memory, disk, Claude and NAS cards">
+</p>
+-->
 
-![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
-![SwiftUI](https://img.shields.io/badge/SwiftUI-Liquid_Glass-0A84FF?logo=swift&logoColor=white)
-![macOS 26+](https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&logoColor=white)
-![Swift Package Manager](https://img.shields.io/badge/SwiftPM-package-F05138?logo=swift&logoColor=white)
-[![CI](https://github.com/francoisgn/soho-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/francoisgn/soho-monitor/actions/workflows/ci.yml)
-![pre-commit](https://img.shields.io/badge/pre--commit-swift--format_·_gitleaks_·_actionlint-FAB040?logo=precommit&logoColor=white)
-![Belayline](https://img.shields.io/badge/harness-Belayline-111111)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-francoisgn-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/francoisgn)
+<h1 align="center">SoHo Monitor</h1>
 
-> A native macOS system monitor for a small office / home office: disk usage by **your own categories**, live CPU,
-> memory and network, and the services around the Mac (Synology NAS, UniFi network, Claude plan usage), in a
-> menu bar extra and a movable Liquid Glass desktop panel.
+<p align="center">
+  <strong>A native macOS system monitor for a small office or home office: your disk by your own categories, live CPU and memory, the NAS and your Claude plan usage.</strong><br>
+  <sub>disk usage by category · live CPU and memory · Synology NAS card · Claude plan usage · menu bar extra and Liquid Glass desktop panel</sub>
+</p>
 
-![SoHo Monitor: CPU, memory, disk, Claude plan usage and NAS cards on the desktop panel](docs/images/social-preview.png)
+<p align="center">
+  <a href="https://buymeacoffee.com/francoisgn"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-%E2%98%95-FFDD00?logo=buymeacoffee&amp;logoColor=black"></a>
+</p>
 
-**TL;DR**: one SwiftUI app, configured by a YAML file you version with your dotfiles. It replaces an Übersicht
-widget (shell + JSX) with real glass and live sampling; the only helper is a small Node script for the Claude card
-(official Claude Agent SDK). Status: the **disk**, **CPU / memory**, **Claude** and **NAS** (Synology) cards work; UniFi is
-planned, see the [issues](https://github.com/francoisgn/soho-monitor/issues).
+<p align="center"><sub>English &nbsp;|&nbsp; license <a href="LICENSE">MIT</a> &nbsp;|&nbsp; repository slug <code>soho-monitor</code></sub></p>
+
+<p align="center">
+  <a href="Package.swift"><img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&amp;logoColor=white"></a>
+  <a href="Sources/SohoMonitor"><img alt="SwiftUI Liquid Glass" src="https://img.shields.io/badge/SwiftUI-Liquid_Glass-0A84FF?logo=swift&amp;logoColor=white"></a>
+  <a href="Package.swift"><img alt="macOS 26+" src="https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&amp;logoColor=white"></a>
+  <a href="Package.swift"><img alt="Swift Package Manager" src="https://img.shields.io/badge/SwiftPM-package-F05138?logo=swift&amp;logoColor=white"></a>
+  <a href="https://github.com/francoisgn/soho-monitor/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/francoisgn/soho-monitor/actions/workflows/ci.yml/badge.svg"></a>
+  <a href=".pre-commit-config.yaml"><img alt="pre-commit" src="https://img.shields.io/badge/pre--commit-swift--format_·_gitleaks_·_actionlint-FAB040?logo=precommit&amp;logoColor=white"></a>
+  <a href="https://github.com/francoisgn/belayline-agentic-harness"><img alt="Belayline harness" src="https://img.shields.io/badge/harness-Belayline-111111"></a>
+  <a href="LICENSE"><img alt="license MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+</p>
+
+## TL;DR
+
+- 🟢 One SwiftUI app, configured by a YAML file you version with your dotfiles: it replaces an Übersicht widget (shell + JSX) with real glass and live sampling.
+- 🟢 Working today: the **disk**, **CPU / memory**, **Claude** and **NAS** (Synology) cards, in a menu bar extra and a movable desktop panel.
+- 🟠 The only helper is a small Node script for the Claude card (official Claude Agent SDK); UniFi is planned, see the [issues](https://github.com/francoisgn/soho-monitor/issues).
+- 🔴 Never sends a prompt, never reads a token or the Keychain for Claude; secrets stay in the Keychain.
+
+![SoHo Monitor: CPU, memory, disk, Claude plan usage and NAS cards on the desktop panel](docs/assets/social-preview.png)
+
+In words: the desktop panel stacks glass cards for CPU, memory, disk, Claude plan usage and the Synology NAS; every
+card is described in its own section below.
 
 ## Features
 
@@ -35,10 +55,10 @@ Design: Apple system fonts (SF Pro, SF Pro Rounded for figures), native material
 subtle gradients, cards inspired by the system monitor of [OnlySwitch](https://github.com/jacklandrin/OnlySwitch)
 (MIT).
 
-App icon: three glass gauges (disk, CPU, Claude) on a night blue → indigo gradient, a layered Icon Composer file
-(`Resources/AppIcon.icon`) that macOS renders in default, dark, tinted and clear styles:
-
 <p align="center"><img src="docs/images/app-icon.png" alt="App icon: default, dark, tinted light, tinted dark, clear" width="480"></p>
+
+App icon: three glass gauges (disk, CPU, Claude) on a night blue → indigo gradient, a layered Icon Composer file
+(`Resources/AppIcon.icon`) that macOS renders in five styles: default, dark, tinted light, tinted dark and clear.
 
 ## Disk module
 
@@ -230,25 +250,18 @@ saved password); then it shows the NAS's data:
 | `synology.update_interval_hours` | integer, 1–168 | 6 | Hours between two DSM update checks |
 | `synology.tls` | mapping | system trust | `pin_sha256: "<fingerprint>"` or `allow_self_signed: true` (see `config/example.yaml`) |
 
-## Architecture
+## How it works
 
 <p align="center"><img src="docs/diagrams/architecture.svg" alt="Architecture: config.yaml (polled every 2 s), the disk-snapshot.json cache, macOS (Mach, sysctl, pressure events), the Node helper and the Synology NAS (DSM Web API over HTTPS, login and polling) feed the five modules of SohoMonitorCore (Config, Disk, System, Claude usage, Synology: NASFetcher with the storage, system, update and Docker parsers, polled only while the panel is on screen, demo replay of the test fixtures), a Swift library with no UI; the SwiftUI app's models (AppModel, SystemModel, ClaudeUsageModel, SynologyModel) drive the menu bar extra and the desktop panel (CPU, memory, disk, Claude and NAS cards). Planned: the UniFi module, with secrets in the Keychain and calls only to configured hosts." width="100%"></p>
 <sub>Source: <a href="docs/diagrams/architecture.excalidraw">architecture.excalidraw</a> (excalidraw.com › Open). Diagrams are exported to SVG by
 <code>scripts/export-diagrams.sh</code> (Excalidraw's own export, font embedded).</sub>
 
-| Path | Role |
-|---|---|
-| `Package.swift` | Swift package: `SohoMonitorCore` (library), `SohoMonitor` (app), `SohoMonitorBench` (benchmarks), tests |
-| `Sources/SohoMonitorBench/` | Opt-in micro-benchmarks of the hot Core functions (see Micro-benchmarks) |
-| `Sources/SohoMonitorCore/` | Configuration, collectors, models: no UI, unit-tested |
-| `Sources/SohoMonitor/` | SwiftUI app: menu bar extra, desktop panel, cards |
-| `Helpers/claude-usage/` | Node helper of the Claude card (pinned Claude Agent SDK, lockfile), copied into the bundle |
-| `Tests/SohoMonitorCoreTests/` | Swift Testing suites |
-| `config/` | Example configuration |
-| `Resources/AppIcon.icon/` | App icon (Icon Composer package: `icon.json` and SVG layers), compiled by `actool` |
-| `docs/diagrams/` | README diagrams: Excalidraw sources and their SVG export (`scripts/export-diagrams.sh`, tooling outside the repository) |
-| `scripts/bundle-app.sh` | Release build → `build/SohoMonitor.app` (menu bar app, Apple Development certificate if present, else ad hoc) |
-| `.harness/`, `.claude/`, `CLAUDE.md`, `AGENTS.md` | Rules for the coding agents ([Belayline](https://github.com/francoisgn/belayline-agentic-harness)) |
+Reading the diagram as text:
+
+- **Inputs**: `config.yaml` (polled every 2 s), the `disk-snapshot.json` cache, macOS itself (Mach, sysctl, memory-pressure events), the Node helper of the Claude card and the Synology NAS (DSM Web API over HTTPS).
+- **`SohoMonitorCore`** (Swift library, no UI, unit-tested): five modules, Config, Disk, System, Claude usage and Synology (the NAS fetcher with its storage, system, update and Docker parsers, polled only while the panel is on screen, with a demo replay of the test fixtures).
+- **App** (SwiftUI): the models `AppModel`, `SystemModel`, `ClaudeUsageModel` and `SynologyModel` drive the menu bar extra and the desktop panel (CPU, memory, disk, Claude and NAS cards).
+- **Planned**: the UniFi module. Secrets stay in the Keychain and calls only go to configured hosts.
 
 ## Quick start
 
@@ -264,6 +277,29 @@ open ~/Applications/SohoMonitor.app
 
 Open `Package.swift` in Xcode to work on the UI. Disk categories need **Full Disk Access** for `SohoMonitor.app`
 (System Settings › Privacy & Security › Full Disk Access).
+
+## Source map
+
+<!-- readme:begin sitemap -->
+```text
+Package.swift     — Swift package: SohoMonitorCore (library), SohoMonitor (app), SohoMonitorBench, tests
+Package.resolved  — pinned dependency versions
+Sources/          — SohoMonitorCore (config, collectors, models, no UI), SohoMonitor (SwiftUI app), SohoMonitorBench
+Helpers/          — Node helper of the Claude card (pinned Claude Agent SDK, lockfile), copied into the bundle
+Tests/            — Swift Testing suites of the Core library
+config/           — example configuration: start from config/example.yaml
+Resources/        — app icon (Icon Composer package, compiled by actool)
+docs/             — architecture notes (ADRs), diagrams with their SVG export, social preview, card screenshots
+scripts/          — bundle-app.sh (release build to build/SohoMonitor.app), local-check.sh, footprint and diagram tools
+CLAUDE.md         — rules for Claude Code (the rules for every coding agent are in AGENTS.md)
+AGENTS.md         — rules for coding agents, on top of the Belayline harness vendored in .harness/
+CONTRIBUTING.md   — how to contribute (issue, branch, checks, PR)
+CHANGELOG.md      — release notes
+SECURITY.md       — how to report a vulnerability
+LICENSE           — MIT
+README.md         — this page
+```
+<!-- readme:end sitemap -->
 
 ## Development
 
@@ -318,6 +354,12 @@ One line per benchmark: ns/op (median of 5 rounds), iterations per round. A debu
 meaningless. The figures compare two runs on the same machine; they do not replace `scripts/measure-footprint.sh`,
 which measures the app itself (a tick costs about 5 µs of Core code, far below the CPU target).
 
+## Contributing
+
+Humans and coding agents follow the same path: an issue first, a branch from `main`, `scripts/local-check.sh`, a draft
+pull request. Details in [CONTRIBUTING.md](CONTRIBUTING.md); agent rules in [`CLAUDE.md`](CLAUDE.md) and
+[`AGENTS.md`](AGENTS.md); vulnerabilities go through [SECURITY.md](SECURITY.md).
+
 ## License
 
 [MIT](LICENSE). The vendored harness files in `.harness/` carry Belayline's own MIT licence
@@ -330,6 +372,7 @@ which measures the app itself (a tick costs about 5 µs of Core code, far below 
 </p>
 
 <p align="center">
-  <a href="https://buymeacoffee.com/francoisgn"><img alt="Buy Me a Coffee"
-    src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-francoisgn-FFDD00?logo=buymeacoffee&logoColor=black"></a>
+  <a href="https://buymeacoffee.com/francoisgn"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-%E2%98%95-FFDD00?logo=buymeacoffee&amp;logoColor=black"></a>
 </p>
+
+Bugs and ideas: [issues](https://github.com/francoisgn/soho-monitor/issues).
