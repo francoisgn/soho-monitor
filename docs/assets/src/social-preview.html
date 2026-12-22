@@ -91,7 +91,7 @@
       <text class="t" x="42" y="29.6">CPU</text>
       <text class="fig" x="148" y="32.8" text-anchor="end" fill="#3B9DFF">38%</text>
       <rect class="track" x="14" y="51" width="134" height="4" rx="2"/>
-      <rect x="14" y="51" width="49" height="4" rx="2" fill="#0A84FF"/>
+      <rect x="14" y="51" width="51" height="4" rx="2" fill="#0A84FF"/>
       <rect class="pill" x="14" y="88" width="58" height="22" rx="11"/>
       <text class="lab" x="43" y="102.7" text-anchor="middle">8 cores</text>
       <path d="M102 110 V96 L108 94 L114 97 L120 86 L126 90 L132 78 L138 84 L144 74 L148 79 V110 Z" fill="url(#spark-blue)"/>
@@ -107,7 +107,7 @@
       <text class="t" x="42" y="29.6">Memory</text>
       <text class="fig" x="148" y="32.8" text-anchor="end" fill="#30D158">61%</text>
       <rect class="track" x="14" y="51" width="134" height="4" rx="2"/>
-      <rect x="14" y="51" width="78" height="4" rx="2" fill="#30D158"/>
+      <rect x="14" y="51" width="82" height="4" rx="2" fill="#30D158"/>
       <rect class="pill" x="14" y="88" width="66" height="22" rx="11"/>
       <circle cx="26" cy="99" r="3" fill="#30D158"/>
       <text class="lab" x="33.5" y="102.7">Normal</text>
@@ -122,13 +122,12 @@
       <circle cx="28" cy="25" r="1.1" fill="#FFFFFF"/><rect x="21.2" y="24.3" width="4" height="1.4" rx=".7" fill="#FFFFFF"/>
       <text class="t" x="42" y="29.6">Disk</text>
       <text class="fig" x="322" y="32.8" text-anchor="end" fill="#FF9F0A">58%</text>
-      <!-- the segmented bar: one segment per category, then the rest of the used space, then free -->
+      <!-- the segmented bar, 216 px for 500 GB: Dev 96, Apps 31, Photos 44, the rest of the 290 GB used in grey, then free -->
       <rect class="track" x="14" y="54" width="216" height="6" rx="3"/>
-      <rect x="14" y="54" width="121" height="6" rx="3" fill="#8E8E93"/>
-      <rect x="14" y="54" width="100" height="6" rx="3" fill="#30D158"/>
-      <rect x="14" y="54" width="86" height="6" rx="3" fill="#BF5AF2"/>
-      <rect x="14" y="54" width="66" height="6" rx="3" fill="#FF9F0A"/>
-      <rect x="14" y="54" width="42" height="6" rx="3" fill="#0A84FF"/>
+      <rect x="14" y="54" width="125.3" height="6" rx="3" fill="#8E8E93"/>
+      <rect x="14" y="54" width="73.9" height="6" rx="3" fill="#BF5AF2"/>
+      <rect x="14" y="54" width="54.9" height="6" rx="3" fill="#FF9F0A"/>
+      <rect x="14" y="54" width="41.5" height="6" rx="3" fill="#0A84FF"/>
       <text class="dim" x="322" y="60.8" text-anchor="end">290 of 500 GB</text>
       <rect class="pill" x="14" y="86" width="82" height="24" rx="12"/>
       <circle cx="27" cy="98" r="4" fill="#0A84FF"/><text class="lab" x="36" y="101.8">Dev</text><text class="dim" x="60" y="101.8">96 GB</text>
@@ -141,23 +140,25 @@
     <symbol id="card-claude" viewBox="0 0 336 124">
       <rect x=".5" y=".5" width="335" height="123" rx="22" fill="url(#glass)" stroke="url(#edge)"/>
       <circle cx="25" cy="25" r="11" fill="#BF5AF2"/>
-      <path d="M25 17.5 C25.6 22 28 24.4 32.5 25 C28 25.6 25.6 28 25 32.5 C24.4 28 22 25.6 17.5 25 C22 24.4 24.4 22 25 17.5 Z" fill="#FFFFFF"/>
+      <!-- a plain usage gauge: three quarters of a ring and its centre -->
+      <path d="M20.76 29.24 A6 6 0 1 1 29.24 29.24" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
+      <circle cx="25" cy="25" r="1.7" fill="#FFFFFF"/>
       <text class="t" x="42" y="29.6">Claude</text>
       <text class="lab" x="14" y="53.5">Work</text>
       <rect class="track" x="78" y="47.5" width="206" height="4" rx="2"/>
-      <rect x="78" y="47.5" width="82" height="4" rx="2" fill="#30D158"/>
-      <text class="num" x="322" y="53.7" text-anchor="end">42%</text>
+      <rect x="78" y="47.5" width="72.1" height="4" rx="2" fill="#30D158"/>
+      <text class="num" x="322" y="53.7" text-anchor="end">35%</text>
       <circle cx="84" cy="66" r="4.5" fill="none" stroke="#FFFFFF" stroke-opacity=".12" stroke-width="2.4"/>
-      <path d="M84 61.5 A4.5 4.5 0 0 1 88.4 66.9" fill="none" stroke="#30D158" stroke-width="2.4" stroke-linecap="round"/>
-      <text class="num" x="94" y="70">26%</text><text class="dim" x="122" y="69.8">5 h</text>
+      <path d="M84 61.5 A4.5 4.5 0 0 1 88.07 64.08" fill="none" stroke="#30D158" stroke-width="2.4" stroke-linecap="round"/>
+      <text class="num" x="94" y="70">18%</text><text class="dim" x="122" y="69.8">5 h</text>
       <line x1="14" y1="77.5" x2="322" y2="77.5" stroke="#FFFFFF" stroke-opacity=".08"/>
       <text class="lab" x="14" y="91">Personal</text>
       <rect class="track" x="78" y="85" width="206" height="4" rx="2"/>
-      <rect x="78" y="85" width="141" height="4" rx="2" fill="#30D158"/>
-      <text class="num" x="322" y="91.2" text-anchor="end">72%</text>
+      <rect x="78" y="85" width="119.5" height="4" rx="2" fill="#30D158"/>
+      <text class="num" x="322" y="91.2" text-anchor="end">58%</text>
       <circle cx="84" cy="103.5" r="4.5" fill="none" stroke="#FFFFFF" stroke-opacity=".12" stroke-width="2.4"/>
-      <path d="M84 99 A4.5 4.5 0 1 1 79.7 104.9" fill="none" stroke="#FF9F0A" stroke-width="2.4" stroke-linecap="round"/>
-      <text class="num" x="94" y="107.5">64%</text><text class="dim" x="122" y="107.3">5 h</text>
+      <path d="M84 99 A4.5 4.5 0 1 1 79.82 101.84" fill="none" stroke="#FF9F0A" stroke-width="2.4" stroke-linecap="round"/>
+      <text class="num" x="94" y="107.5">81%</text><text class="dim" x="122" y="107.3">5 h</text>
     </symbol>
 
     <symbol id="card-nas" viewBox="0 0 336 124">
@@ -169,7 +170,7 @@
       <text class="t" x="42" y="29.6">NAS</text>
       <text class="fig" x="322" y="32.8" text-anchor="end" fill="#8E8CFF">47%</text>
       <rect class="track" x="14" y="52" width="216" height="4" rx="2"/>
-      <rect x="14" y="52" width="98" height="4" rx="2" fill="#7D7AFF"/>
+      <rect x="14" y="52" width="101.5" height="4" rx="2" fill="#7D7AFF"/>
       <text class="dim" x="322" y="57.8" text-anchor="end">3.8 of 8 TB</text>
       <text class="dim" x="14" y="83.5">CPU</text><text class="num" x="39" y="83.7">12%</text>
       <text class="dim" x="74" y="83.5">RAM</text><text class="num" x="101" y="83.7">31%</text>

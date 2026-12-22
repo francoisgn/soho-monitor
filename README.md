@@ -33,10 +33,8 @@
 - 🟠 The only helper is a small Node script for the Claude card (official Claude Agent SDK); UniFi is planned, see the [issues](https://github.com/francoisgn/soho-monitor/issues).
 - 🔴 Never sends a prompt, never reads a token or the Keychain for Claude; secrets stay in the Keychain.
 
-![The CPU and memory cards of the desktop panel: 100 % CPU on an Apple M4 with 10 cores (4P + 6E), memory at 82 %, 13.1 GB of 16.0 GB, pressure warning, 10.2 GB of swap](docs/images/system-cards.png)
-
-In words: the desktop panel stacks glass cards for CPU, memory, disk, Claude plan usage and the Synology NAS; every
-card is described in its own section below.
+The desktop panel stacks glass cards for CPU, memory, disk, Claude plan usage and the Synology NAS; every card is
+described, with a screenshot, in its own section below.
 
 ## Features
 

@@ -21,7 +21,8 @@ are not redistributed here.
 
 ## Render
 
-Headless Chrome, then [pngquant](https://pngquant.org) (`brew install pngquant`), from the repository root:
+Headless Chrome, then [pngquant](https://pngquant.org) (`brew install pngquant`; the committed PNGs were made with
+pngquant 3.0.3, 256 colours, `--quality 80-98 --speed 1`), from the repository root:
 
 ```sh
 docs/assets/src/render-visuals.sh        # CHROME=/path/to/chrome and PNGQUANT=/path/to/pngquant to override
