@@ -1,9 +1,6 @@
-<!-- readme:banner slot: docs/assets/header.png (2560x720) to be made, house-style §2. Until then the README starts at the title. -->
-<!--
 <p align="center">
-  <img src="docs/assets/header.png" width="100%" alt="SoHo Monitor banner: the desktop panel with its CPU, memory, disk, Claude and NAS cards">
+  <img src="docs/assets/header.png" width="100%" alt="SoHo Monitor banner: the app icon, the name and one line (native macOS monitor for the small office), next to stylised CPU, memory, Claude, disk and NAS cards of the desktop panel on a night blue to indigo gradient">
 </p>
--->
 
 <h1 align="center">SoHo Monitor</h1>
 
@@ -36,7 +33,7 @@
 - 🟠 The only helper is a small Node script for the Claude card (official Claude Agent SDK); UniFi is planned, see the [issues](https://github.com/francoisgn/soho-monitor/issues).
 - 🔴 Never sends a prompt, never reads a token or the Keychain for Claude; secrets stay in the Keychain.
 
-![SoHo Monitor: CPU, memory, disk, Claude plan usage and NAS cards on the desktop panel](docs/assets/social-preview.png)
+![The CPU and memory cards of the desktop panel: 100 % CPU on an Apple M4 with 10 cores (4P + 6E), memory at 82 %, 13.1 GB of 16.0 GB, pressure warning, 10.2 GB of swap](docs/images/system-cards.png)
 
 In words: the desktop panel stacks glass cards for CPU, memory, disk, Claude plan usage and the Synology NAS; every
 card is described in its own section below.
