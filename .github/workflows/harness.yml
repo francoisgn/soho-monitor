@@ -41,7 +41,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: francoisgn/belayline-agentic-harness/.github/workflows/issue-hygiene.yml@0c94fed465bb9165457c0892cc013609a2717c7b # v0.10.0
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/issue-hygiene.yml@864d136450bd4f55e46affbe344cf9657adad4ad # v0.10.1
 
   pr:
     # Open PRs only.
