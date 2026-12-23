@@ -50,7 +50,7 @@ jobs:
       contents: read
       issues: write
       pull-requests: read
-    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@0c94fed465bb9165457c0892cc013609a2717c7b # v0.10.0
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@864d136450bd4f55e46affbe344cf9657adad4ad # v0.10.1
     with:
       # Model B (one integration branch): no branch-flow check.
       flow: ""
