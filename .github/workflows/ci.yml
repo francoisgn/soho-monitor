@@ -30,10 +30,40 @@ jobs:
           SKIP: swift-format
         run: pipx run pre-commit run --all-files --show-diff-on-failure
 
+  # Says whether a pull request changes anything but documentation (docs/, *.md): if not, no Mac is started.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2   # the pull request's merge commit and its first parent, the base branch
+          persist-credentials: false
+      - id: diff
+        name: Look for a changed file that is not documentation
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          code=true
+          if [ "$EVENT" = pull_request ]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            if [ -n "$files" ] && ! grep -qvE '^docs/|\.md$' <<<"$files"; then code=false; fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   build:
     # macOS only on a ready PR (or a push to main): skipped on drafts, run once on the move to "Ready" and on each
     # push to a ready PR. A skipped required check on a draft does no harm, a draft is not merged (CI-BUDGET §2).
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    # Skipped on a documentation-only PR too. Anything but a clear "false" from `changes` (it failed, no answer)
+    # builds: a skipped required check counts as passed.
+    needs: changes
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.code != 'false' &&
+      (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: macos-26
     timeout-minutes: 30
     permissions:

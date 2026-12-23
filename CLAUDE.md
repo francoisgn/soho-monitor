@@ -66,7 +66,8 @@ UI changes: run the bundled app and look at it (screenshot in the PR); a passing
 - Commits: `<zone>: <message>` in English (`disk:`, `system:`, `ui:`, `config:`, `synology:`, `unifi:`, `claude:`,
   `build:`, `ci:`, `docs:`, `harness:`).
 - CI (`.github/workflows/ci.yml`): pre-commit on Linux, swift-format / build / tests / bundle on GitHub-hosted
-  `macos-26`, gitleaks on the full history. Never a self-hosted runner (public repository). Harness workflows:
+  `macos-26` (skipped on a draft and on a PR that only changes `docs/` or `*.md` files), gitleaks on the full
+  history. Never a self-hosted runner (public repository). Harness workflows:
   `harness.yml` (label, issue and PR hygiene, the `merge-gate` commit status) and `harness-sync.yml` (Monday: a
   draft PR when a newer Belayline tag exists; its CI starts on the move to "Ready").
 - CodeRabbit: `coderabbit-trigger.yml` posts `@coderabbitai review` once when a PR to `main` becomes ready (under 10
