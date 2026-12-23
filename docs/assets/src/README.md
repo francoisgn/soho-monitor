@@ -1,15 +1,35 @@
-# Social preview
+# Header and social preview
 
-Source of `docs/assets/social-preview.png`, the GitHub social preview (1280 × 640, under 1 MB), shown near the top of
-the README too. It reuses the card images of `docs/images/` (generic labels, no personal data): refresh them first
-when a card changes, then render again. The disk card's footer (last update, partial scan note) is clipped off.
+Sources of the two repository images:
 
-Render it with headless Chrome, from the repository root:
+| Source | Image | Size | Used |
+|---|---|---|---|
+| `header.svg` | `docs/assets/header.png` | 2560 × 720 (1280 × 360 at 2x), transparent corners | README banner |
+| `social-preview.html` | `docs/assets/social-preview.png` | 1280 × 640, under 1 MB | GitHub social preview |
+
+Both are hand-written and share one motif: the app icon (the three gauges of `Resources/AppIcon.icon`), the five
+cards of the desktop panel (CPU, memory, disk, Claude, NAS) and the palette (the icon's night blue → indigo
+gradient, Apple system colours). The banner lays the cards out in two rows; the social preview stacks them as the
+panel does. The cards are drawings, not screenshots: their figures and names are invented (the real cards are in
+`docs/images/`). The block between `motif:begin` and `motif:end` must stay identical in both files: change it in
+both, the render script refuses to run otherwise.
+
+Fonts, in `fonts/`, loaded by relative URL (no network at render time, no font to install): Inter for text and
+Nunito for the rounded figures, latin subsets of the variable fonts as packaged by Fontsource, both under the SIL
+Open Font License 1.1 (`fonts/Inter-OFL.txt`, `fonts/Nunito-OFL.txt`). The app itself uses the system fonts; they
+are not redistributed here.
+
+## Render
+
+Headless Chrome, then [pngquant](https://pngquant.org) (`brew install pngquant`; the committed PNGs were made with
+pngquant 3.0.3, 256 colours, `--quality 80-98 --speed 1`), from the repository root:
 
 ```sh
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --hide-scrollbars \
-  --force-device-scale-factor=1 --window-size=1280,640 \
-  --screenshot="$PWD/docs/assets/social-preview.png" "file://$PWD/docs/assets/src/social-preview.html"
+docs/assets/src/render-visuals.sh        # CHROME=/path/to/chrome and PNGQUANT=/path/to/pngquant to override
 ```
 
-Then upload it in the repository's Settings › General › Social preview (GitHub has no API for it).
+Look at both PNGs afterwards, and at the social preview shrunk to 400 × 200: the name, the line under it and the
+chips must stay readable. No count, version or feature list in the images: they stay in every link already shared.
+
+Then upload `docs/assets/social-preview.png` in the repository's Settings › General › Social preview (GitHub has no
+API for it).
