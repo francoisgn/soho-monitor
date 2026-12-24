@@ -4,7 +4,7 @@ Sources of the two repository images:
 
 | Source | Image | Size | Used |
 |---|---|---|---|
-| `header.svg` | `docs/assets/header.png` | 2560 × 720 (1280 × 360 at 2x), transparent corners | README banner |
+| `banner.svg` | `docs/assets/banner.png` | 2560 × 720 (1280 × 360 at 2x), transparent corners | README banner |
 | `social-preview.html` | `docs/assets/social-preview.png` | 1280 × 640, under 1 MB | GitHub social preview |
 
 Both are hand-written and share one motif: the app icon (the three gauges of `Resources/AppIcon.icon`), the five

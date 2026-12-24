@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/header.png" width="100%" alt="SoHo Monitor banner: the app icon, the name and one line (native macOS monitor for the small office), next to stylised CPU, memory, Claude, disk and NAS cards of the desktop panel on a night blue to indigo gradient">
+  <img src="docs/assets/banner.png" width="100%" alt="SoHo Monitor banner: the app icon, the name and one line (native macOS monitor for the small office), next to stylised CPU, memory, Claude, disk and NAS cards of the desktop panel on a night blue to indigo gradient">
 </p>
 
 <h1 align="center">SoHo Monitor</h1>
