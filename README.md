@@ -247,16 +247,44 @@ saved password); then it shows the NAS's data:
 
 ## How it works
 
-<p align="center"><img src="docs/diagrams/architecture.svg" alt="Architecture: config.yaml (polled every 2 s), the disk-snapshot.json cache, macOS (Mach, sysctl, pressure events), the Node helper and the Synology NAS (DSM Web API over HTTPS, login and polling) feed the five modules of SohoMonitorCore (Config, Disk, System, Claude usage, Synology: NASFetcher with the storage, system, update and Docker parsers, polled only while the panel is on screen, demo replay of the test fixtures), a Swift library with no UI; the SwiftUI app's models (AppModel, SystemModel, ClaudeUsageModel, SynologyModel) drive the menu bar extra and the desktop panel (CPU, memory, disk, Claude and NAS cards). Planned: the UniFi module, with secrets in the Keychain and calls only to configured hosts." width="100%"></p>
-<sub>Source: <a href="docs/diagrams/architecture.excalidraw">architecture.excalidraw</a> (excalidraw.com › Open). Diagrams are exported to SVG by
-<code>scripts/export-diagrams.sh</code> (Excalidraw's own export, font embedded).</sub>
+From your configuration to the cards:
 
-Reading the diagram as text:
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/functional-dark.svg">
+    <img src="docs/diagrams/functional.svg" width="100%" alt="How your figures reach your desktop: you write config.yaml; the app checks it every 2 seconds, and on an error shows it and keeps the last valid file; while the panel is on screen it measures the disk by category, reads CPU and memory once a second, asks Claude Code for the plan usage without sending a prompt, and asks the Synology NAS with the Keychain password after checking its certificate; off screen only a rare disk scan runs. The disk figures reach the menu bar, all four sources reach the desktop panel, and you glance, hover or click.">
+  </picture>
+</p>
 
-- **Inputs**: `config.yaml` (polled every 2 s), the `disk-snapshot.json` cache, macOS itself (Mach, sysctl, memory-pressure events), the Node helper of the Claude card and the Synology NAS (DSM Web API over HTTPS).
-- **`SohoMonitorCore`** (Swift library, no UI, unit-tested): five modules, Config, Disk, System, Claude usage and Synology (the NAS fetcher with its storage, system, update and Docker parsers, polled only while the panel is on screen, with a demo replay of the test fixtures).
-- **App** (SwiftUI): the models `AppModel`, `SystemModel`, `ClaudeUsageModel` and `SynologyModel` drive the menu bar extra and the desktop panel (CPU, memory, disk, Claude and NAS cards).
-- **Planned**: the UniFi module. Secrets stay in the Keychain and calls only go to configured hosts.
+The same path as text:
+
+1. **You describe** what to watch in `config.yaml`: disk categories, Claude Code profiles, the NAS.
+2. **Is the file valid?** The app checks it for changes every 2 seconds. An error is shown in the card and the menu, and the last valid configuration stays in use.
+3. **Is the panel on screen?** Hidden, fully covered, screen locked or display asleep: the app rests, and only a rare disk scan still runs (at most every 6 hours).
+4. **On screen, it measures and asks**: the size of each disk category, CPU and memory once a second, the Claude plan usage through your installed Claude Code (no prompt sent), and the Synology NAS over HTTPS, with its password from the Keychain and its certificate checked against your TLS setting.
+5. **You look**: the desktop panel shows one glass card per source, and a failed reading says why on its card. The menu bar menu shows the free disk space, toggles the panel and starts a scan.
+
+Folders, tools and services:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/architecture-dark.svg">
+    <img src="docs/diagrams/architecture.svg" width="100%" alt="What SoHo Monitor is made of: the SwiftUI app in Sources/SohoMonitor imports the library Sources/SohoMonitorCore, whose folders read your config.yaml and scan cache, macOS tools and counters, the macOS Keychain and the Synology NAS over HTTPS; the library runs the Node script of Helpers/claude-usage, which asks the installed Claude Code for the plan usage kept on claude.ai. Tests cover the library, scripts/bundle-app.sh builds the signed app, the GitHub workflows lint, test and bundle, and call reusable workflows of the Belayline repository.">
+  </picture>
+</p>
+
+The same map as text:
+
+| Part | Role | Talks to |
+|---|---|---|
+| `Sources/SohoMonitor` | SwiftUI app: menu bar extra, desktop panel, cards and their models | imports `SohoMonitorCore` |
+| `Sources/SohoMonitorCore` | Tested library, no UI: `Config/`, `Disk/`, `System/`, `Secrets/`, `Synology/` with `Network/`, `Claude/` | `config.yaml` (parsed with [Yams](https://github.com/jpsim/Yams)) and the `disk-snapshot.json` cache; macOS (`du`, `diskutil`, `simctl`, kernel counters); the Keychain; the NAS (DSM Web API, HTTPS only, read-only) |
+| `Helpers/claude-usage` | Node script on the Claude Agent SDK, run by the library with `node` | the installed Claude Code, which asks claude.ai for the plan usage ([data flow](docs/diagrams/claude-usage.svg)) |
+| `Tests/` | Swift Testing suites, with anonymised recorded NAS answers | `SohoMonitorCore` |
+| `scripts/bundle-app.sh` | Builds the app, adds the helper and signs `SohoMonitor.app` | `Sources/`, `Helpers/` |
+| `.github/workflows` | Lint, test and bundle | `Tests/`, `scripts/`, and reusable workflows of [Belayline](https://github.com/francoisgn/belayline-agentic-harness) |
+
+<sub>Diagram sources and how to regenerate them: <a href="docs/diagrams/README.md">docs/diagrams</a>.</sub>
 
 ## Quick start
 
