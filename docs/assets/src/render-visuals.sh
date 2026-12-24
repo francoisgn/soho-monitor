@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Renders the README visuals with headless Chrome:
-#   docs/assets/src/header.svg          -> docs/assets/header.png          (2560 x 720, transparent corners)
+#   docs/assets/src/banner.svg          -> docs/assets/banner.png          (2560 x 720, transparent corners)
 #   docs/assets/src/social-preview.html -> docs/assets/social-preview.png  (1280 x 640)
 # No network needed: the fonts (Inter, Nunito) are files of docs/assets/src/fonts/.
 # Then pngquant (256 colours, dithered) brings each PNG from about 1 MB to about 200 kB; without it the script
-# warns and leaves the large files (header.png then exceeds the pre-commit size limit: do not commit it).
+# warns and leaves the large files (banner.png then exceeds the pre-commit size limit: do not commit it).
 # Usage: docs/assets/src/render-visuals.sh        (CHROME=/path/to/chrome, PNGQUANT=/path/to/pngquant)
 set -euo pipefail
 
@@ -19,8 +19,8 @@ fi
 
 # One drawing, two layouts: the motif block must be the same in both sources.
 motif() { sed -n '/motif:begin/,/motif:end/p' "$src/$1"; }
-if [ -z "$(motif header.svg)" ] || [ "$(motif header.svg)" != "$(motif social-preview.html)" ]; then
-  echo "ko: the motif block differs between header.svg and social-preview.html" >&2
+if [ -z "$(motif banner.svg)" ] || [ "$(motif banner.svg)" != "$(motif social-preview.html)" ]; then
+  echo "ko: the motif block differs between banner.svg and social-preview.html" >&2
   exit 1
 fi
 
@@ -43,12 +43,12 @@ shot() { # shot <source> <png> <width> <height> <scale> [extra flag]
   echo "ok: $2"
 }
 
-shot header.svg header.png 1280 360 2 --default-background-color=00000000
+shot banner.svg banner.png 1280 360 2 --default-background-color=00000000
 shot social-preview.html social-preview.png 1280 640 1
 
 PNGQUANT=${PNGQUANT:-pngquant}
 if command -v "$PNGQUANT" >/dev/null 2>&1; then
-  for png in header.png social-preview.png; do
+  for png in banner.png social-preview.png; do
     "$PNGQUANT" --force --strip --speed 1 --quality 80-98 --output "$assets/$png" 256 "$assets/$png"
     echo "ok: $png quantised"
   done

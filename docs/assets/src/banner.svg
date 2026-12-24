@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-labelledby="t d">
   <title id="t">SoHo Monitor</title>
   <desc id="d">The app icon, the name and one line on the left; on the right, five dark glass cards of the desktop panel on a night blue to indigo gradient: CPU, memory, Claude, disk with its segmented bar, and NAS.</desc>
-  <!-- README banner, hand-written. Rendered to ../header.png (2x, transparent corners) by render-visuals.sh.
+  <!-- README banner, hand-written. Rendered to ../banner.png (2x, transparent corners) by render-visuals.sh.
        The motif block (icon, cards, palette, fonts) is shared with social-preview.html.
        Fonts: Inter and Nunito (SIL OFL 1.1), latin subsets in fonts/, loaded by relative URL: no network. -->
   <defs>
-    <!-- motif:begin (shared by header.svg and social-preview.html: keep this block identical in both files;
+    <!-- motif:begin (shared by banner.svg and social-preview.html: keep this block identical in both files;
          render-visuals.sh refuses to render when they differ) -->
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#0B1A3A"/><stop offset=".55" stop-color="#1A1650"/><stop offset="1" stop-color="#412E94"/>
