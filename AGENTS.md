@@ -26,7 +26,7 @@ Deviations from the Belayline harness, each with its reason. They win over `.har
   procedure (#132) covers the gap by a check made by hand.
 - **README**: hand-written, with a feature/status table instead of the generated progress table
   (`README-STANDARD.md` not vendored). Reason: small repository. Its Excalidraw diagrams live in `docs/diagrams/`
-  (`.excalidraw` source and SVG export, `scripts/export-diagrams.sh`).
+  (sources and SVG exports; how to regenerate each one: `docs/diagrams/README.md`).
 - **Commits**: `<zone>: <message>` (see `CLAUDE.md`). Reason: the maintainer's convention across repositories.
 - **Agent naming** (`ORCHESTRATION.md` §7) is optional; the `Claude-Session:` trailer identifies the session.
 - **Branch types**: `bootstrap` is allowed in addition to the harness types (`.harness/config.json`).
