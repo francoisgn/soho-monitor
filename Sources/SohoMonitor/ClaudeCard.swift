@@ -6,12 +6,13 @@ import SwiftUI
 /// come from `UsageLimit.reading(now:)`: pace, 90 % and the server's severity.
 struct ClaudeCard: View {
     let model: ClaudeUsageModel
-    let onDrag: (DesktopPanelController.DragPhase) -> Void
-    let onResetPosition: () -> Void
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            VStack(alignment: .leading, spacing: 12) {
+            GlassCard(
+                sheen: CardColor.neutralSheen, cornerRadius: 28, spacing: 12,
+                padding: EdgeInsets(top: 16, leading: 18, bottom: 14, trailing: 18), width: PanelMetrics.width
+            ) {
                 // The other cards' header (icon in a tinted circle, title); no single figure: the spinner while it
                 // refreshes stands where theirs is.
                 HStack(alignment: .center, spacing: 8) {
@@ -27,17 +28,6 @@ struct ClaudeCard: View {
                 }
             }
         }
-        .padding(EdgeInsets(top: 16, leading: 18, bottom: 14, trailing: 18))
-        .frame(width: DiskCard.width, alignment: .leading)
-        .tileBackground(cornerRadius: 28, sheen: [.white.opacity(0.10), .clear, .white.opacity(0.04)])
-        .contentShape(.rect(cornerRadius: 28))
-        .onTapGesture(count: 2, perform: onResetPosition)
-        .gesture(
-            DragGesture(minimumDistance: 2, coordinateSpace: .global)
-                .onChanged { _ in onDrag(.changed) }
-                .onEnded { _ in onDrag(.ended) }
-        )
-        .padding(12)
     }
 }
 
@@ -62,7 +52,7 @@ private struct ClaudeAccountBlock: View {
                     Text(account.label).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                         .help(account.label)  // a long label is truncated: the full one on hover
                     if let plan = state.usage?.plan {
-                        Text(plan.capitalized).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.secondary)
+                        Text(plan.capitalized).font(CardFont.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .frame(width: 74, alignment: .leading)
@@ -107,29 +97,25 @@ private struct ClaudeAccountBlock: View {
     private func status(stale: Bool) -> some View {
         if let problem = state.problem {
             Text(problem.message)
-                .font(.system(size: 10.5, weight: .medium))
+                .font(CardFont.footnote)
                 .foregroundStyle(state.usage == nil ? Color.secondary : Color.orange)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         } else if state.usage == nil {
-            Text("Waiting for first update…").font(.system(size: 10.5, weight: .medium)).foregroundStyle(.secondary)
+            Text("Waiting for first update…").font(CardFont.footnote).foregroundStyle(.secondary)
         }
         if stale, let usage = state.usage {
             Text("Figures from \(RelativeAge.string(from: usage.fetchedAt, now: now))")
-                .font(.system(size: 10.5, weight: .medium))
+                .font(CardFont.footnote)
                 .foregroundStyle(.tertiary)
         }
     }
 }
 
-/// Reading → Apple system colour: green on pace, yellow more than 5 points ahead of it, red at 90 % or the server's critical.
+/// Reading → colour: green on pace, yellow more than 5 points ahead of it, red at 90 % or the server's critical.
 enum UsageColor {
     static func of(_ reading: UsageSeverity) -> Color {
-        switch reading {
-        case .normal: .green
-        case .warning: .yellow
-        case .critical: .red
-        }
+        CardColor.tint(reading, accent: CardColor.healthy, warning: CardColor.caution)
     }
 }
 
@@ -169,11 +155,9 @@ private struct UsageLine: View {
             Text(ResetFormat.percent(limit.percent))
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .monospacedDigit()
-            Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+            Text(title).font(CardFont.label).foregroundStyle(.secondary).lineLimit(1)
             Text(ResetFormat.short(limit.resetsAt, now: now))
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.tertiary)
+                .figureStyle(.tertiary)
                 .lineLimit(1)
                 .layoutPriority(1)
         }

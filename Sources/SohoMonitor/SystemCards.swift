@@ -37,7 +37,7 @@ private struct MetricCard: View {
     var body: some View {
         let header = card.header
         let tint = CardColor.tint(header.level, accent: accent)
-        GlassCard(accent: accent, spacing: Compact.spacing, padding: Compact.padding) {
+        GlassCard(sheen: CardColor.sheen(accent), spacing: Compact.spacing, padding: Compact.padding) {
             MetricHeader(
                 symbol: symbol, title: title, subtitle: header.subtitle, figure: header.figure, tint: tint,
                 compact: true
@@ -95,13 +95,16 @@ struct SystemCards: View {
 
     var body: some View {
         // Same height for both cards, whatever their pills.
-        HStack(alignment: .top, spacing: 10) {
+        // 10 pt between the two glasses: their shadow margins overlap.
+        HStack(alignment: .top, spacing: 10 - 2 * PanelMetrics.shadowMargin) {
             CPUCard(card: model.cpuCard)
                 .frame(maxHeight: .infinity, alignment: .top)
             MemoryCard(card: model.memoryCard)
                 .frame(maxHeight: .infinity, alignment: .top)
         }
         .fixedSize(horizontal: false, vertical: true)
+        // The pair is one handle: the gap between the cards and their square corners drag the panel too.
+        .background { Color.clear.panelHandle(.rect).padding(PanelMetrics.shadowMargin) }
     }
 }
 
@@ -173,6 +176,6 @@ private enum PreviewData {
             PreviewData.memoryCard(.loading, history: [])
         }
     }
-    .frame(width: 420)
+    .frame(width: PanelMetrics.outerWidth)
     .padding(24)
 }
