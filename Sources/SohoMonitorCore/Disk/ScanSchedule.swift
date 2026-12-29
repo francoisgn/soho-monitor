@@ -26,4 +26,15 @@ public enum ScanSchedule {
         let effective = demand.startsWork ? intervalMinutes : max(intervalMinutes, offScreenIntervalMinutes)
         return nextScan(lastUpdated: lastUpdated, lastAttempt: lastAttempt, intervalMinutes: effective, now: now)
     }
+
+    /// The menu bar menu was just opened: somebody reads the figures, so the cache is held to `scan_interval_minutes`
+    /// whatever the panel's state. Never due during a scan, nor within one interval of a failed attempt (opening the
+    /// menu repeatedly must not repeat a failing `du` pass).
+    public static func isDueOnMenuOpening(
+        lastUpdated: Date?, lastAttempt: Date? = nil, intervalMinutes: Int, now: Date, scanning: Bool
+    ) -> Bool {
+        guard !scanning else { return false }
+        return nextScan(lastUpdated: lastUpdated, lastAttempt: lastAttempt, intervalMinutes: intervalMinutes, now: now)
+            <= now
+    }
 }

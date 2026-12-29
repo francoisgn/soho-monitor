@@ -7,6 +7,8 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 
 ### Changed
 
+- Opening the menu bar menu starts a disk scan when the cached figures are older than `disk.scan_interval_minutes`
+  (#122), even with the panel hidden; no scan with fresh figures, during a scan or within one interval of a failed one.
 - Claude and NAS polling follow the panel's on-screen state (#106), like the CPU and memory cards: hidden, fully
   covered by windows, screen locked or display asleep, no Claude refresh and no NAS cycle starts (one in flight
   finishes and is kept; hiding the panel from the menu still cancels a Claude helper). Back on screen, what is due is

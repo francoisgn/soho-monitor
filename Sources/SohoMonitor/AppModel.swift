@@ -119,6 +119,23 @@ final class AppModel {
         Task { await scan() }
     }
 
+    /// The menu bar menu was just opened: start the scan if the cache is older than the configured interval, even
+    /// with the panel off screen. Returns at once: the menu shows the cached figures and their age meanwhile.
+    func menuOpened() {
+        guard configState.hasValidConfig, isDueOnMenuOpening else { return }
+        Task {
+            adoptNewerCache()
+            // Asked again: the cache just adopted may be fresh, or a scan may have started since.
+            if isDueOnMenuOpening { await scan() }
+        }
+    }
+
+    private var isDueOnMenuOpening: Bool {
+        ScanSchedule.isDueOnMenuOpening(
+            lastUpdated: snapshot?.updated, lastAttempt: lastAttempt, intervalMinutes: disk.scanIntervalMinutes,
+            now: .now, scanning: isScanning)
+    }
+
     // MARK: Configuration
 
     private func reloadConfig() {
@@ -189,7 +206,7 @@ final class AppModel {
     /// Automatic scans only: adopt a newer cache first (written by `SohoMonitor --scan`), then scan only if it is
     /// still due.
     private func scanIfDue() async {
-        if let cached = store.load(), cached.updated > (snapshot?.updated ?? .distantPast) { snapshot = cached }
+        adoptNewerCache()
         let next = ScanSchedule.nextScan(
             lastUpdated: snapshot?.updated, lastAttempt: lastAttempt, intervalMinutes: disk.scanIntervalMinutes,
             now: .now, demand: panelDemand)
@@ -198,6 +215,10 @@ final class AppModel {
         } else {
             await scan()
         }
+    }
+
+    private func adoptNewerCache() {
+        if let cached = store.load(), cached.updated > (snapshot?.updated ?? .distantPast) { snapshot = cached }
     }
 
     private func scan() async {
