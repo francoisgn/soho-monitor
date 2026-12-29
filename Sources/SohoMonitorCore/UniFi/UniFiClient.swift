@@ -176,10 +176,7 @@ public actor UniFiClient {
         let key = try await apiKey().get().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { throw .needsSetup }
         // Checked last: another call may have been told to wait while the key was read.
-        if let heldUntil {
-            let left = now().duration(to: heldUntil)
-            if left > .zero { throw .rateLimited(retryAfter: left) }
-        }
+        if let holdLeft { throw .rateLimited(retryAfter: holdLeft) }
         let request = HTTPRequest(
             get: baseURL.appending(path: Self.apiPath + path).appending(queryItems: query),
             headers: [(name: Self.keyHeader, value: key), (name: "Accept", value: "application/json")])
@@ -200,6 +197,13 @@ public actor UniFiClient {
         }
     }
 
+    /// What is left of the wait asked for by the console; nil when nothing is held.
+    private var holdLeft: Duration? {
+        guard let heldUntil else { return nil }
+        let left = now().duration(to: heldUntil)
+        return left > .zero ? left : nil
+    }
+
     private func check(_ response: HTTPResponse, _ endpoint: UniFiEndpoint) throws(UniFiError) {
         switch response.status {
         case 200: return
@@ -212,7 +216,8 @@ public actor UniFiClient {
                 let end = now().advanced(by: wait)
                 heldUntil = max(heldUntil ?? end, end)
             }
-            throw .rateLimited(retryAfter: wait)
+            // Not `wait`: an overlapping call may have been told to wait longer.
+            throw .rateLimited(retryAfter: holdLeft)
         case 500...599: throw .serverError(status: response.status)
         default: throw .invalidResponse("\(endpoint.template): HTTP \(response.status)")
         }

@@ -10,6 +10,7 @@ final class UniFiStubTransport: HTTPTransport {
     private struct State {
         var replies: [String: [Result<HTTPResponse, TransportError>]] = [:]
         var requests: [HTTPRequest] = []
+        var hooks: [String: @Sendable () async -> Void] = [:]
     }
 
     static let prefix = "/proxy/network/integration"
@@ -30,7 +31,13 @@ final class UniFiStubTransport: HTTPTransport {
         on(path, .success(HTTPResponse(status: 200, body: try UniFiFixtures.data(fixture))))
     }
 
+    /// Runs `action` once a request for `path` has been sent, before its reply: another call overlaps it.
+    func whileInFlight(_ path: String, _ action: @escaping @Sendable () async -> Void) {
+        state.withLock { $0.hooks[path] = action }
+    }
+
     func send(_ request: HTTPRequest) async throws(TransportError) -> HTTPResponse {
+        await state.withLock { $0.hooks[String(request.url.path.dropFirst(Self.prefix.count))] }?()
         let reply = state.withLock { state -> Result<HTTPResponse, TransportError>? in
             state.requests.append(request)
             let path = String(request.url.path.dropFirst(Self.prefix.count))
@@ -360,9 +367,28 @@ enum UniFiFixtures {
         #expect(transport.requests.count == 2)
     }
 
+    /// The site list is still in flight when another call is told to wait 120 s; its own 429 comes last.
+    @Test(arguments: [[(name: "Retry-After", value: "5")], []])
+    func overlappingRefusalsBothReportTheLongestWait(lastHeaders: [(name: String, value: String)]) async {
+        let clock = TestClock()
+        transport.on("/v1/info", status: 429, headers: [("Retry-After", "120")])
+        transport.on("/v1/sites", status: 429, headers: lastHeaders)
+        let client = client(now: { clock.now })
+        transport.whileInFlight("/v1/sites") {
+            await #expect(throws: UniFiError.rateLimited(retryAfter: .seconds(120))) {
+                try await client.applicationVersion()
+            }
+        }
+        await #expect(throws: UniFiError.rateLimited(retryAfter: .seconds(120))) { try await client.sites() }
+        #expect(transport.requests.count == 2)
+    }
+
     @Test func anEndlessRetryAfterIsCutToOneHour() async {
+        let clock = TestClock()
         transport.on("/v1/sites", status: 429, headers: [("Retry-After", "999999999")])
-        await #expect(throws: UniFiError.rateLimited(retryAfter: .seconds(3600))) { try await client().sites() }
+        await #expect(throws: UniFiError.rateLimited(retryAfter: .seconds(3600))) {
+            try await client(now: { clock.now }).sites()
+        }
     }
 
     @Test func aRateLimitWithoutRetryAfterIsLeftToThePollersBackoff() async {
