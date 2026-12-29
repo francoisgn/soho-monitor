@@ -89,7 +89,7 @@ public enum TLSFailure: Error, Sendable, Equatable {
 
     public var message: String {
         switch self {
-        case .certificateExpired: "certificate expired; renew it in DSM or pin its fingerprint"
+        case .certificateExpired: "certificate expired; renew it on the device or pin its fingerprint"
         case .untrusted(let reason, _): "certificate not trusted (\(reason)); pin its fingerprint if it is yours"
         case .certificateMismatch(let presented): "pinned certificate changed: the host now presents \(presented)"
         case .noCertificate: "no certificate presented"

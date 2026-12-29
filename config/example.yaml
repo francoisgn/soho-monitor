@@ -183,7 +183,7 @@ synology:
   #                      then compare it with DSM › Control Panel › Security › Certificate.
   #   allow_self_signed  true: accept ANY certificate. Still encrypted, but anyone on the LAN can impersonate the NAS
   #                      and receive the password; the card shows a permanent warning. Prefer pin_sha256.
-  # An expired certificate without a pin is refused: "certificate expired; renew it in DSM or pin its fingerprint".
+  # An expired certificate without a pin is refused: "certificate expired; renew it on the device or pin its fingerprint".
   # tls:
   #   pin_sha256: "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"
   #   # or

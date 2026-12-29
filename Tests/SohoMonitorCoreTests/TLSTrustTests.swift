@@ -57,7 +57,7 @@ import Testing
         #expect(result == .failure(.certificateExpired(presented: presented)))
         #expect(
             TLSFailure.certificateExpired(presented: presented).message
-                == "certificate expired; renew it in DSM or pin its fingerprint")
+                == "certificate expired; renew it on the device or pin its fingerprint")
     }
 
     // MARK: Pinned

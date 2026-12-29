@@ -30,7 +30,7 @@
 
 - 🟢 One SwiftUI app, configured by a YAML file you version with your dotfiles: it replaces an Übersicht widget (shell + JSX) with real glass and live sampling.
 - 🟢 Working today: the **disk**, **CPU / memory**, **Claude** and **NAS** (Synology) cards, in a menu bar extra and a movable desktop panel.
-- 🟠 The only helper is a small Node script for the Claude card (official Claude Agent SDK); UniFi is planned, see the [issues](https://github.com/francoisgn/soho-monitor/issues).
+- 🟠 The only helper is a small Node script for the Claude card (official Claude Agent SDK); the UniFi card is planned, see the [issues](https://github.com/francoisgn/soho-monitor/issues).
 - 🔴 Never sends a prompt, never reads a token or the Keychain for Claude; secrets stay in the Keychain.
 
 The desktop panel stacks glass cards for CPU, memory, disk, Claude plan usage and the Synology NAS; every card is
@@ -43,7 +43,7 @@ described, with a screenshot, in its own section below.
 | Disk | Usage of the startup volume by configurable groups and categories (YAML), segmented bar, legend, top 3 folders per group, free space thresholds | 🟢 done |
 | System | CPU and memory cards (large figure, thin bar, sparkline of the last 120 samples, chip and core pills, memory pressure and swap) on the desktop panel; GPU, network, busiest processes and menu bar indicators to come | 🔵 in progress |
 | Synology | NAS card: volume usage and health, storage pool and disk health, CPU · RAM · disk activity, temperature and uptime, Docker containers with a status dot, DSM update badge; DSM Web API with a dedicated account, password in the Keychain, per-host TLS policy (system, pinned SHA-256, opt-out), polled only while the panel is on screen | 🟢 done |
-| UniFi | WAN, devices, clients, throughput, through the UniFi Network local integration API | ⚪ planned |
+| UniFi | WAN, devices, clients, throughput, through the UniFi Network local integration API; the read-only (GET) client is written, its card and configuration are to come | 🔵 in progress |
 | Claude | Usage of your Claude plans, one block per Claude Code profile: weekly limit bar, 5-hour session and per-model weekly lines (ring, percent, short reset time), pace colours | 🟢 done |
 
 Design: Apple system fonts (SF Pro, SF Pro Rounded for figures), native materials and Liquid Glass (macOS 26),

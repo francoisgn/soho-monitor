@@ -1,0 +1,57 @@
+{
+  "offset": 0,
+  "limit": 200,
+  "count": 3,
+  "totalCount": 3,
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "macAddress": "00:00:5e:00:53:0b",
+      "ipAddress": "192.0.2.11",
+      "name": "Gateway",
+      "model": "GW-TEST",
+      "state": "ONLINE",
+      "supported": true,
+      "firmwareVersion": "6.6.55",
+      "firmwareUpdatable": false,
+      "features": [
+        "gateway",
+        "switching"
+      ],
+      "interfaces": [
+        "ports"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000012",
+      "macAddress": "00:00:5e:00:53:0c",
+      "ipAddress": "192.0.2.12",
+      "name": "Access Point",
+      "model": "AP-TEST",
+      "state": "OFFLINE",
+      "supported": true,
+      "firmwareVersion": "6.6.55",
+      "firmwareUpdatable": true,
+      "features": [
+        "accessPoint"
+      ],
+      "interfaces": [
+        "ports"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000013",
+      "macAddress": "00:00:5e:00:53:0d",
+      "ipAddress": "192.0.2.13",
+      "name": "Old Switch",
+      "model": "SW-TEST",
+      "state": "SOME_NEW_STATE",
+      "features": [
+        "switching"
+      ],
+      "interfaces": [
+        "ports"
+      ]
+    }
+  ]
+}
