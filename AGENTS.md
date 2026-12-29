@@ -17,13 +17,14 @@ Deviations from the Belayline harness, each with its reason. They win over `.har
   imports (`flow-metrics.py`, `pr-issue-line.py`) are vendored; the other scripts are listed in
   `.harness/config.json` › `exclude`, by name, so a script that a later release adds arrives with the weekly update
   PR: before merging that PR, add it to `exclude` unless it is wanted. `.github/workflows/harness.yml` keeps only the
-  label, issue and PR hygiene jobs and the merge gate (`gate`; no `flow` dashboard, no `settings`);
-  `harness-sync.yml` opens the weekly update PR. The harness's `docs/integrations/` is not vendored. Reason: the
-  merge gate is wanted (#132), the rest is the cost named above.
-- **Merge gate not a required check; `review: bypass` off** (`.harness/config.json` › `merge_gate.no_review_paths:
-  []`): `merge-gate` stays out of the required checks of `main` until a pending upstream fix of the gate is synced,
-  and every PR needs a verdict, docs-only ones included. Reason: operator decision of 2026-12-09 on #134; the merge
-  procedure (#132) covers the gap by a check made by hand.
+  label and issue hygiene jobs (no `flow` dashboard, no `settings`), `harness-pr.yml` only PR hygiene (`pr`) and the
+  merge gate (`gate`; no doc steward); `harness-sync.yml` opens the weekly update PR. The harness's
+  `docs/integrations/` is not vendored. Reason: the merge gate is wanted (#132), the rest is the cost named above.
+- **`review: bypass` off** (`.harness/config.json` › `merge_gate.no_review_paths: []`): every PR needs a verdict,
+  docs-only ones included. Reason: operator decision of 2026-12-09 on #134. The other half of that decision
+  (`merge-gate` kept out of the required checks) ends with the update to 1.1.0 (#163): the gate counts only verdicts
+  whose author has write access to the repository (fixed in 0.10.1), so the commit status `merge-gate` becomes a
+  required check of `main` once #163 is merged (a ruleset setting, not a file of this repository).
 - **README**: hand-written, with a feature/status table instead of the generated progress table
   (`README-STANDARD.md` not vendored). Reason: small repository. Its Excalidraw diagrams live in `docs/diagrams/`
   (sources and SVG exports; how to regenerate each one: `docs/diagrams/README.md`).
@@ -33,6 +34,5 @@ Deviations from the Belayline harness, each with its reason. They win over `.har
 
 ## Merging
 
-No merge without an adversarial APPROVED naming the exact head, checked by `.harness/scripts/merge-gate.py`, and,
-until the pending upstream fix is synced, verdicts posted by the owner account only: procedure and rules in
-`CLAUDE.md` › Merging (they apply to every agent).
+No merge without an adversarial APPROVED naming the exact head, checked by `.harness/scripts/merge-gate.py`:
+procedure and rules in `CLAUDE.md` › Merging (they apply to every agent).

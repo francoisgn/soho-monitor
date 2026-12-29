@@ -1,0 +1,53 @@
+name: Harness PR
+
+# The harness jobs that must see a PR's text, labels and close: PR hygiene and the merge gate. Project file, copied
+# from the Belayline template then adapted; harness-sync.sh only rewrites the `@…` references below (refbump mode),
+# pinned to the SHA of the harness commit with the tag as a comment (`@<sha> # vX.Y.Z`), like any action.
+# Budget: Linux jobs of a few seconds (1 min billed each); nothing on macOS.
+# Never make a check run of this file required: any label or text edit starts it, and a skipped job counts as
+# success (.harness/docs/ADOPTION.md › Repository settings "as code"). What the ruleset can require is the commit
+# STATUS `merge-gate` that the `gate` job posts, never the check `gate / Merge gate`.
+# Left out on purpose (AGENTS.md › Harness overrides): the doc steward (`steward`) and its weekly `schedule`.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review, labeled, unlabeled, closed]   # labels: security label of the gate; closed: the gate records a merge made without it
+  # Merge gate: a verdict or a `/merge-override` on a PR re-runs the gate, and so does the end of a CI run
+  # (default-branch copy only). The gate checks out `main`, never the PR's code, and the comment text is read as data
+  # by merge-gate.py.
+  issue_comment:   # zizmor: ignore[dangerous-triggers] no PR code is checked out or run (see above)
+    types: [created, edited, deleted]
+  workflow_run:   # zizmor: ignore[dangerous-triggers] no PR code is checked out or run (see above)
+    workflows: ["CI"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  pr:
+    # The open-PR guard is inside pr-hygiene.yml.
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@0f2a27143adce97bf659bf1a9492bc13e8c5d04b # v1.1.0
+    with:
+      # Model B (one integration branch): no branch-flow check.
+      flow: ""
+      # No ledger (.harness/config.json › ledger.enabled is false).
+      ledger-label: ""
+      integration-branch: "main"
+
+  # Merge gate as a commit status `merge-gate` on each PR head (.harness/scripts/merge-gate.py, read from `main`,
+  # never from the PR's head); a merge made without it gets a comment asking for the reason. Operator override:
+  # comment `/merge-override <sha> <reason>`.
+  gate:
+    # The merged-only guard for a `closed` PR is inside merge-gate.yml.
+    if: github.event_name == 'pull_request' || (github.event_name == 'issue_comment' && github.event.issue.pull_request) || github.event_name == 'workflow_run'
+    permissions:
+      contents: read
+      statuses: write
+      pull-requests: read
+      issues: write
+      checks: read
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/merge-gate.yml@0f2a27143adce97bf659bf1a9492bc13e8c5d04b # v1.1.0
