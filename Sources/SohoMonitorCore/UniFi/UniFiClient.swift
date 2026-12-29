@@ -67,6 +67,8 @@ public actor UniFiClient {
     static let pageLimit = 200
     /// 2000 items: beyond a home or small office, and a bound on the requests of one cycle.
     public static let defaultMaxPages = 10
+    /// A longer `Retry-After` is cut to this: a senseless value must not silence the card until a restart.
+    static let longestHold = Duration.seconds(3600)
 
     private let baseURL: URL
     private let apiKey: @Sendable () async -> Result<String, UniFiError>
@@ -85,7 +87,7 @@ public actor UniFiClient {
         self.baseURL = baseURL
         self.apiKey = apiKey
         self.transport = transport
-        self.maxPages = maxPages
+        self.maxPages = max(1, maxPages)
         self.now = now
     }
 
@@ -169,6 +171,7 @@ public actor UniFiClient {
     private func get<T: Decodable>(_ endpoint: UniFiEndpoint, query: [URLQueryItem] = [], as type: T.Type)
         async throws(UniFiError) -> T
     {
+        guard baseURL.scheme == "https" else { throw .unreachable("the address is not https") }
         let path = try endpoint.path()
         let key = try await apiKey().get().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { throw .needsSetup }
@@ -203,7 +206,8 @@ public actor UniFiClient {
         case 401, 403: throw .authFailed(status: response.status)
         case 404: throw .unsupported(endpoint: endpoint.template, since: endpoint.since)
         case 429:
-            let wait = response.header("Retry-After").flatMap { RetryAfter.wait($0, now: Date()) }
+            let asked = response.header("Retry-After").flatMap { RetryAfter.wait($0, now: Date()) }
+            let wait = asked.map { min($0, Self.longestHold) }
             if let wait {
                 let end = now().advanced(by: wait)
                 heldUntil = max(heldUntil ?? end, end)

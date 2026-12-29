@@ -132,6 +132,12 @@ enum UniFiFixtures {
         #expect(transport.requests.isEmpty)
     }
 
+    @Test func thePlainHTTPAddressNeverGetsTheKey() async {
+        let http = UniFiClient(baseURL: URL(string: "http://a.test")!, apiKey: { .success("K") }, transport: transport)
+        await #expect(throws: UniFiError.unreachable("the address is not https")) { try await http.sites() }
+        #expect(transport.requests.isEmpty)
+    }
+
     @Test func aTrailingNewlineOfTheSavedKeyIsNotSent() async throws {
         try transport.on("/v1/info", fixture: "info")
         _ = try await client(apiKey: .success("KEY-SECRET\n")).applicationVersion()
@@ -236,6 +242,7 @@ enum UniFiFixtures {
         #expect(list.items.count == 400)
         #expect(list.totalCount == 1000)
         #expect(list.isTruncated)
+        #expect(try await client(maxPages: -1).clients(siteID: site).items.count == 200)
     }
 
     @Test func anEmptyPageBeforeTheTotalEndsTheList() async throws {
@@ -351,6 +358,11 @@ enum UniFiFixtures {
         clock.advance(.seconds(1))
         #expect(try await client.applicationVersion() == "11.0.97")
         #expect(transport.requests.count == 2)
+    }
+
+    @Test func anEndlessRetryAfterIsCutToOneHour() async {
+        transport.on("/v1/sites", status: 429, headers: [("Retry-After", "999999999")])
+        await #expect(throws: UniFiError.rateLimited(retryAfter: .seconds(3600))) { try await client().sites() }
     }
 
     @Test func aRateLimitWithoutRetryAfterIsLeftToThePollersBackoff() async {
