@@ -37,7 +37,7 @@ private struct MetricCard: View {
     var body: some View {
         let header = card.header
         let tint = CardColor.tint(header.level, accent: accent)
-        GlassCard(accent: accent, spacing: Compact.spacing, padding: Compact.padding) {
+        GlassCard(sheen: CardColor.sheen(accent), spacing: Compact.spacing, padding: Compact.padding) {
             MetricHeader(
                 symbol: symbol, title: title, subtitle: header.subtitle, figure: header.figure, tint: tint,
                 compact: true
@@ -95,13 +95,16 @@ struct SystemCards: View {
 
     var body: some View {
         // Same height for both cards, whatever their pills.
-        HStack(alignment: .top, spacing: 10) {
+        // 10 pt between the two glasses: their shadow margins overlap.
+        HStack(alignment: .top, spacing: 10 - 2 * PanelMetrics.shadowMargin) {
             CPUCard(card: model.cpuCard)
                 .frame(maxHeight: .infinity, alignment: .top)
             MemoryCard(card: model.memoryCard)
                 .frame(maxHeight: .infinity, alignment: .top)
         }
         .fixedSize(horizontal: false, vertical: true)
+        // The pair is one handle: the gap between the cards and their square corners drag the panel too.
+        .background { Color.clear.panelHandle(.rect).padding(PanelMetrics.shadowMargin) }
     }
 }
 
@@ -151,28 +154,28 @@ private enum PreviewData {
 
 #Preview("States") {
     VStack(spacing: 10) {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 10 - 2 * PanelMetrics.shadowMargin) {
             PreviewData.cpuCard(PreviewData.cpu(0.23), history: PreviewData.wave(0.25, 0.12))
             PreviewData.memoryCard(
                 PreviewData.memory(usedPages: 400_000, pressure: .normal), history: PreviewData.wave(0.5, 0.05))
         }
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 10 - 2 * PanelMetrics.shadowMargin) {
             PreviewData.cpuCard(PreviewData.cpu(0.78), history: PreviewData.wave(0.7, 0.15))
             PreviewData.memoryCard(
                 PreviewData.memory(usedPages: 800_000, pressure: .warning), history: PreviewData.wave(0.8, 0.05)
             )
         }
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 10 - 2 * PanelMetrics.shadowMargin) {
             PreviewData.cpuCard(PreviewData.cpu(0.96), history: PreviewData.wave(0.9, 0.08))
             PreviewData.memoryCard(
                 PreviewData.memory(usedPages: 900_000, pressure: .critical),
                 history: PreviewData.wave(0.9, 0.04))
         }
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 10 - 2 * PanelMetrics.shadowMargin) {
             PreviewData.cpuCard(.unavailable("host_processor_info: (os/kern) failure"), history: [])
             PreviewData.memoryCard(.loading, history: [])
         }
     }
-    .frame(width: 420)
+    .frame(width: PanelMetrics.outerWidth)
     .padding(24)
 }

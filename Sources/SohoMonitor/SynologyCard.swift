@@ -47,7 +47,7 @@ struct SynologyCardContent: View {
     var onTestSaved: () -> Void = {}
 
     var body: some View {
-        GlassCard(accent: CardColor.nas) {
+        GlassCard(sheen: CardColor.sheen(CardColor.nas), squareHandle: true) {
             MetricHeader(
                 symbol: "externaldrive.connected.to.line.below", title: "NAS", subtitle: "\(config.host)",
                 figure: "", tint: CardColor.nas)
@@ -65,7 +65,7 @@ struct SynologyCardContent: View {
             }
             if let warning = TLSWarning.text(policy: config.tls, trust: trust) {
                 Label(warning, systemImage: "exclamationmark.shield")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(CardFont.caption)
                     .foregroundStyle(CardColor.warning)
                     .lineLimit(2)
             }
@@ -362,7 +362,7 @@ private enum CredentialPreview {
             config: CredentialPreview.config, credentials: .saved, savedTest: .failed(.keychain(.accessDenied)),
             onSetUp: {})
     }
-    .frame(width: DiskCard.width)
+    .frame(width: PanelMetrics.outerWidth)
     .padding()
 }
 

@@ -17,7 +17,10 @@ struct NASCard: View {
     }
 
     var body: some View {
-        GlassCard(accent: CardColor.nas, spacing: Compact.spacing, padding: Compact.padding) {
+        GlassCard(
+            sheen: CardColor.sheen(CardColor.nas), spacing: Compact.spacing, padding: Compact.padding,
+            squareHandle: true
+        ) {
             switch state {
             case .ok(let snapshot, _):
                 NASDetails(snapshot: snapshot, host: config.host)
@@ -53,7 +56,7 @@ struct NASCard: View {
             }
             if let warning = TLSWarning.text(policy: config.tls, trust: trust) {
                 Label(warning, systemImage: "exclamationmark.shield")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(CardFont.caption)
                     .foregroundStyle(CardColor.warning)
                     .lineLimit(2)
                     .padding(.top, pillsLast ? PillRow.textClearance : 0)
@@ -129,7 +132,7 @@ private struct NASDetails: View {
         }
         let uptime = system?.uptime.map { Text(" · up \(NASFormat.uptime($0))") }
         Text("\(Text(head))\(temperature ?? Text(""))\(uptime ?? Text(""))")
-            .font(.system(size: 11, weight: .medium))
+            .font(CardFont.caption)
             .monospacedDigit()
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -181,9 +184,7 @@ private struct VolumeRow: View {
             ThinBar(fraction: volume.usedFraction, tint: tint, animation: .smooth)
             if let used = volume.used, let total = volume.total {
                 Text("\(ByteFormat.short(Int64(clamping: used))) of \(ByteFormat.short(Int64(clamping: total)))")
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .figureStyle()
                     .fixedSize()
             }
         }
@@ -199,9 +200,9 @@ private struct HardwareLine: View {
         let hardware = storage.hardware
         HStack(spacing: 10) {
             if let volume = storage.volumes.first {
-                StatusDot(level: volume.health.level, text: "Volume \(volume.statusText.lowercasedUnlessName)")
+                StatusLabel(level: volume.health.level, text: "Volume \(volume.statusText.lowercasedUnlessName)")
             }
-            StatusDot(
+            StatusLabel(
                 level: hardware.health.level,
                 text: hardware.subject.map { "\($0) \(hardware.health.label.lowercasedUnlessName)" }
                     ?? "\(Self.count(storage)) healthy")
@@ -233,7 +234,7 @@ private struct LoadLine: View {
     /// Plain when normal, orange or red otherwise: an accent colour would read as a warning on so small a figure.
     private func figure(_ name: String, _ value: Double?, _ level: MetricLevel) -> some View {
         HStack(spacing: 4) {
-            Text(name).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+            Text(name).font(CardFont.label).foregroundStyle(.secondary)
             Text(PercentFormat.whole(value))
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
                 .monospacedDigit()
@@ -256,14 +257,13 @@ private struct ContainerGrid: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
-                Text("Containers").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                Text("Containers").font(CardFont.label).foregroundStyle(.secondary)
                 Text("\(list.running)/\(list.total) running")
-                    .font(.system(size: 11, weight: .medium, design: .rounded)).monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .figureStyle()
             }
             LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 3) {
                 ForEach(Array(list.containers.enumerated()), id: \.offset) { _, container in
-                    StatusDot(level: container.level, text: container.name, idle: Self.isIdle(container))
+                    StatusLabel(level: container.level, text: container.name, idle: Self.isIdle(container))
                         .help("\(container.name): \(container.state.label)\(container.image.map { " · \($0)" } ?? "")")
                         .accessibilityLabel("\(container.name), \(container.state.label)")
                 }
@@ -279,24 +279,20 @@ private struct ContainerGrid: View {
 }
 
 /// A coloured dot and a short text: green, orange or red by level; grey when idle.
-private struct StatusDot: View {
+private struct StatusLabel: View {
     var level: MetricLevel
     var text: String
     var idle = false
 
     var body: some View {
         HStack(spacing: 5) {
-            Circle().fill(color.gradient).frame(width: 7, height: 7)
-            Text(text).font(.system(size: 11, weight: .medium)).lineLimit(1).truncationMode(.middle)
+            StatusDot(size: 7, color: color)
+            Text(text).font(CardFont.caption).lineLimit(1).truncationMode(.middle)
         }
     }
 
     private var color: Color {
-        switch level {
-        case .normal: idle ? Color.secondary : Color.green
-        case .warning: CardColor.warning
-        case .critical: CardColor.critical
-        }
+        CardColor.tint(level, accent: idle ? .secondary : CardColor.healthy)
     }
 }
 
@@ -373,7 +369,7 @@ private enum NASPreview {
 
     static func card(_ state: RemoteState<NASSnapshot>, tlsFailure: TLSFailure? = nil) -> some View {
         NASCard(config: config, state: state, tlsFailure: tlsFailure, trust: .trusted, now: .now)
-            .frame(width: DiskCard.width)
+            .frame(width: PanelMetrics.outerWidth)
     }
 }
 

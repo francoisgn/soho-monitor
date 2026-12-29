@@ -22,7 +22,7 @@ final class DesktopPanelController {
 
     init(model: AppModel, system: SystemModel) {
         panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: DiskCard.width, height: 200),
+            contentRect: NSRect(x: 0, y: 0, width: PanelMetrics.width, height: 200),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
