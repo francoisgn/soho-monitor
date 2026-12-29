@@ -15,41 +15,124 @@ enum CardColor {
     static let nas = Color.indigo
     /// The Claude gauge's colour in the app icon.
     static let claude = Color.purple
+    static let healthy = Color.green
     static let warning = Color.orange
+    /// The softer warning: a quota ahead of its pace, a partial disk figure.
+    static let caution = Color.yellow
     static let critical = Color.red
 
-    /// The accent when normal, orange or red otherwise.
-    static func tint(_ level: MetricLevel, accent: Color) -> Color {
+    /// The one level → colour mapping: the accent when normal, the warning or critical colour otherwise.
+    static func tint(_ level: MetricLevel, accent: Color, warning: Color = warning) -> Color {
         switch level {
         case .normal: accent
         case .warning: warning
         case .critical: critical
         }
     }
+
+    /// A card's sheen (top-left to bottom-right): a subtle accent from the top-left corner over the glass.
+    static func sheen(_ accent: Color) -> [Color] { [accent.opacity(0.16), .clear, .white.opacity(0.03)] }
+    /// The sheen of the disk and Claude cards, without an accent.
+    static let neutralSheen: [Color] = [.white.opacity(0.10), .clear, .white.opacity(0.04)]
 }
 
-/// A glass card, drawn with the tile opacity picked in the menu (see `tileBackground`).
+/// Text tokens shared by the cards.
+enum CardFont {
+    /// A small figure beside a bar or a name.
+    static let figure = Font.system(size: 11, weight: .medium, design: .rounded)
+    /// Header subtitles (chip name, macOS version, NAS model), warnings and status labels.
+    static let caption = Font.system(size: 11, weight: .medium)
+    /// The name before a figure ("CPU", "Containers").
+    static let label = Font.system(size: 11, weight: .semibold)
+    /// Plan, state and footer lines.
+    static let footnote = Font.system(size: 10.5, weight: .medium)
+}
+
+extension View {
+    /// `CardFont.figure` with monospaced digits, secondary unless told otherwise.
+    func figureStyle(_ style: some ShapeStyle = .secondary) -> some View {
+        font(CardFont.figure).monospacedDigit().foregroundStyle(style)
+    }
+}
+
+/// Sizes shared by the cards and the desktop panel.
+enum PanelMetrics {
+    /// Width of the glass of a full-width card.
+    static let width: CGFloat = 420
+    /// Room around each card for the glass's own shadow inside the transparent panel.
+    static let shadowMargin: CGFloat = 12
+    /// Width of a full-width card with its margins.
+    static let outerWidth = width + 2 * shadowMargin
+}
+
+/// What dragging and double-clicking a card do, set once on the desktop panel's root view.
+struct PanelActions {
+    var onDrag: @MainActor (DesktopPanelController.DragPhase) -> Void
+    var onResetPosition: @MainActor () -> Void
+}
+
+/// The one card container: a glass tile drawn with the tile opacity picked in the menu (see `tileBackground`).
+/// Dragging it moves the panel (position saved), a double-click puts the panel back in its default place, and it keeps
+/// `PanelMetrics.shadowMargin` around itself.
 struct GlassCard<Content: View>: View {
-    var accent: Color
+    /// Top-left to bottom-right (`CardColor.sheen`, `CardColor.neutralSheen`).
+    var sheen: [Color]
     var cornerRadius: CGFloat = 24
     /// Gap between the card's rows; the compact CPU and memory cards use less.
     var spacing: CGFloat = 8
     /// Inner margin; the compact CPU and memory cards use less vertical room.
     var padding = EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16)
+    /// A fixed glass width, the height following the content; nil fills the space offered.
+    var width: CGFloat?
+    /// Drag and double-click also answer in the square corners outside the rounded glass (the NAS card).
+    var squareHandle = false
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: spacing) { content }
-            .padding(padding)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            // A subtle accent sheen from the top-left corner over the glass.
-            .tileBackground(cornerRadius: cornerRadius, sheen: [accent.opacity(0.16), .clear, .white.opacity(0.03)])
+        sized(VStack(alignment: .leading, spacing: spacing) { content }.padding(padding))
+            .tileBackground(cornerRadius: cornerRadius, sheen: sheen)
+            .panelHandle(.rect(cornerRadius: squareHandle ? 0 : cornerRadius))
+            .padding(PanelMetrics.shadowMargin)
+    }
+
+    @ViewBuilder private func sized(_ rows: some View) -> some View {
+        if let width {
+            rows.frame(width: width, alignment: .leading)
+        } else {
+            rows.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+}
+
+extension View {
+    /// Drag anywhere in `shape` to move the desktop panel, double-click it to put the panel back.
+    func panelHandle(_ shape: some Shape) -> some View {
+        modifier(PanelHandle(shape: shape))
+    }
+}
+
+private struct PanelHandle<Area: Shape>: ViewModifier {
+    let shape: Area
+
+    @Environment(\.panelActions) private var actions
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(shape)
+            .onTapGesture(count: 2) { actions?.onResetPosition() }
+            .gesture(
+                DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { _ in actions?.onDrag(.changed) }
+                    .onEnded { _ in actions?.onDrag(.ended) }
+            )
     }
 }
 
 extension EnvironmentValues {
     /// The tile opacity picked in the menu bar menu, set on the desktop panel's root view.
     @Entry var tileOpacity: TileOpacity = .standard
+    /// Nil outside the desktop panel (previews): dragging and double-clicking then do nothing.
+    @Entry var panelActions: PanelActions? = nil
 }
 
 extension View {
@@ -121,7 +204,7 @@ struct MetricHeader: View {
             }
             if let subtitle {
                 Text(subtitle)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(CardFont.caption)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -161,7 +244,7 @@ struct InfoPill: View {
     var body: some View {
         let label = HStack(spacing: 4) {
             if let tint {
-                Circle().fill(tint.gradient).frame(width: 6, height: 6)
+                StatusDot(size: 6, color: tint)
             }
             if let spoken {
                 Text(text).truncationMode(.tail).accessibilityLabel(spoken)
@@ -180,6 +263,36 @@ struct InfoPill: View {
                 .overlay(Capsule().strokeBorder(.separator, lineWidth: 1))
         } else {
             label.glassEffect(.regular, in: .capsule)
+        }
+    }
+}
+
+/// The one status dot: filled with `color`'s gradient, or a secondary ring without a colour.
+struct StatusDot: View {
+    var size: CGFloat
+    var color: Color?
+    /// A highlight near the top-left (the disk legend's chips).
+    var gloss = false
+
+    var body: some View {
+        dot.frame(width: size, height: size)
+    }
+
+    @ViewBuilder private var dot: some View {
+        if let color {
+            if gloss {
+                Circle()
+                    .fill(color.gradient)
+                    .overlay(
+                        Circle().fill(
+                            RadialGradient(
+                                colors: [.white.opacity(0.8), .clear], center: UnitPoint(x: 0.32, y: 0.28),
+                                startRadius: 0, endRadius: 4)))
+            } else {
+                Circle().fill(color.gradient)
+            }
+        } else {
+            Circle().strokeBorder(.secondary, lineWidth: 1.5)
         }
     }
 }
