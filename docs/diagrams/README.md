@@ -42,9 +42,9 @@ rm docs/diagrams/*.png   # 2x previews: look at them, do not commit them
 
 ## `claude-usage`
 
-Edited by hand on excalidraw.com, then exported with the repository's script. Always name the scene: without an
-argument the script exports every scene on a white background, which breaks the dark variants.
+Edited by hand on excalidraw.com, then exported with the repository's script, which exports this scene when no
+argument is given. It draws on a white background: do not pass it a scene written by `gen.py`.
 
 ```sh
-scripts/export-diagrams.sh docs/diagrams/claude-usage.excalidraw
+scripts/export-diagrams.sh
 ```

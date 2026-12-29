@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Exports the README diagrams (docs/diagrams/*.excalidraw, edited on excalidraw.com › Open, then saved back) to SVG
+# Exports the hand-drawn diagrams (edited on excalidraw.com › Open, then saved back) to SVG
 # with Excalidraw's own exportToSvg, Excalifont embedded, so they render on GitHub as drawn (white background: legible
 # in light and dark themes). The tooling (pinned @excalidraw/excalidraw, React, esbuild, puppeteer-core) is installed
 # in a cache folder outside the repository: it is not an app dependency. Needs Node.js 18+ and Google Chrome.
 # Usage: scripts/export-diagrams.sh [--png <dir>] [scene.excalidraw...]
-#   no scene: every docs/diagrams/*.excalidraw; --png also renders each SVG to <dir>/<name>.png (2x) to look at it.
+#   no scene: docs/diagrams/claude-usage.excalidraw only; --png also renders each SVG to <dir>/<name>.png (2x) to
+#   look at it. The functional and architecture scenes are generated (docs/diagrams/gen.py, render.py): do not pass
+#   them here, the white background would break their dark variants.
 # Environment: CHROME (default: the macOS Google Chrome app), EXPORT_TOOLING_DIR (default:
 #   ~/.cache/soho-monitor/excalidraw-export), DEBUG_EXPORT=1 prints the page's console.
 # After editing a scene, run this script and commit the .excalidraw and its .svg together (nothing checks they match).
@@ -33,8 +35,9 @@ while [ $# -gt 0 ]; do
       ;;
   esac
 done
+# By name, never a glob: a scene of another toolchain must not be exported by accident.
 if [ ${#scenes[@]} -eq 0 ]; then
-  for scene in "$ROOT"/docs/diagrams/*.excalidraw; do scenes+=("$scene"); done
+  scenes=("$ROOT/docs/diagrams/claude-usage.excalidraw")
 fi
 
 chrome="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
