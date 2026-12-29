@@ -40,8 +40,8 @@ enum CardColor {
 enum CardFont {
     /// A small figure beside a bar or a name.
     static let figure = Font.system(size: 11, weight: .medium, design: .rounded)
-    /// The line under a card's header (chip name, macOS version, NAS model).
-    static let subtitle = Font.system(size: 11, weight: .medium)
+    /// Header subtitles (chip name, macOS version, NAS model), warnings and status labels.
+    static let caption = Font.system(size: 11, weight: .medium)
     /// The name before a figure ("CPU", "Containers").
     static let label = Font.system(size: 11, weight: .semibold)
     /// Plan, state and footer lines.
@@ -204,7 +204,7 @@ struct MetricHeader: View {
             }
             if let subtitle {
                 Text(subtitle)
-                    .font(CardFont.subtitle)
+                    .font(CardFont.caption)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

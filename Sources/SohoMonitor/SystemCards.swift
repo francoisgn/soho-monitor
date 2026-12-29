@@ -154,24 +154,24 @@ private enum PreviewData {
 
 #Preview("States") {
     VStack(spacing: 10) {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 10 - 2 * PanelMetrics.shadowMargin) {
             PreviewData.cpuCard(PreviewData.cpu(0.23), history: PreviewData.wave(0.25, 0.12))
             PreviewData.memoryCard(
                 PreviewData.memory(usedPages: 400_000, pressure: .normal), history: PreviewData.wave(0.5, 0.05))
         }
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 10 - 2 * PanelMetrics.shadowMargin) {
             PreviewData.cpuCard(PreviewData.cpu(0.78), history: PreviewData.wave(0.7, 0.15))
             PreviewData.memoryCard(
                 PreviewData.memory(usedPages: 800_000, pressure: .warning), history: PreviewData.wave(0.8, 0.05)
             )
         }
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 10 - 2 * PanelMetrics.shadowMargin) {
             PreviewData.cpuCard(PreviewData.cpu(0.96), history: PreviewData.wave(0.9, 0.08))
             PreviewData.memoryCard(
                 PreviewData.memory(usedPages: 900_000, pressure: .critical),
                 history: PreviewData.wave(0.9, 0.04))
         }
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 10 - 2 * PanelMetrics.shadowMargin) {
             PreviewData.cpuCard(.unavailable("host_processor_info: (os/kern) failure"), history: [])
             PreviewData.memoryCard(.loading, history: [])
         }

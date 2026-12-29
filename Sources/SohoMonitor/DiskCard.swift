@@ -74,7 +74,7 @@ struct DiskCard: View {
             HStack(spacing: 8) {
                 ZStack(alignment: .leading) {
                     Text(Self.systemVersion)
-                        .font(CardFont.subtitle)
+                        .font(CardFont.caption)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

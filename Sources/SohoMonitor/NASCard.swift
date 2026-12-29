@@ -56,7 +56,7 @@ struct NASCard: View {
             }
             if let warning = TLSWarning.text(policy: config.tls, trust: trust) {
                 Label(warning, systemImage: "exclamationmark.shield")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(CardFont.caption)
                     .foregroundStyle(CardColor.warning)
                     .lineLimit(2)
                     .padding(.top, pillsLast ? PillRow.textClearance : 0)
@@ -132,7 +132,7 @@ private struct NASDetails: View {
         }
         let uptime = system?.uptime.map { Text(" · up \(NASFormat.uptime($0))") }
         Text("\(Text(head))\(temperature ?? Text(""))\(uptime ?? Text(""))")
-            .font(CardFont.subtitle)
+            .font(CardFont.caption)
             .monospacedDigit()
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -287,7 +287,7 @@ private struct StatusLabel: View {
     var body: some View {
         HStack(spacing: 5) {
             StatusDot(size: 7, color: color)
-            Text(text).font(.system(size: 11, weight: .medium)).lineLimit(1).truncationMode(.middle)
+            Text(text).font(CardFont.caption).lineLimit(1).truncationMode(.middle)
         }
     }
 

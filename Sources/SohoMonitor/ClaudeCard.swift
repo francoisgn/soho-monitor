@@ -98,7 +98,7 @@ private struct ClaudeAccountBlock: View {
         if let problem = state.problem {
             Text(problem.message)
                 .font(CardFont.footnote)
-                .foregroundStyle(state.usage == nil ? Color.secondary : Color.orange)
+                .foregroundStyle(state.usage == nil ? Color.secondary : CardColor.warning)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         } else if state.usage == nil {

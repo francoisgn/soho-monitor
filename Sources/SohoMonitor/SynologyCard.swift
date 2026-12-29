@@ -65,7 +65,7 @@ struct SynologyCardContent: View {
             }
             if let warning = TLSWarning.text(policy: config.tls, trust: trust) {
                 Label(warning, systemImage: "exclamationmark.shield")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(CardFont.caption)
                     .foregroundStyle(CardColor.warning)
                     .lineLimit(2)
             }
