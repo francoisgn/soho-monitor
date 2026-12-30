@@ -130,7 +130,9 @@ public struct ClaudeUsageProvider: ClaudeUsageFetching {
             return .failure(.helperFailed(String(describing: error)))
         }
         guard let output else { return .failure(.timedOut(seconds: Int(timeout.components.seconds))) }
-        return ClaudeUsageParser.parse(output, fetchedAt: now())
+        let result = ClaudeUsageParser.parse(output, fetchedAt: now())
+        return result == .failure(.notLoggedIn) && isDefaultProfile(account)
+            ? .failure(.defaultProfileNotLoggedIn) : result
     }
 
     /// `~/.claude` is Claude Code's default profile only while `CLAUDE_CONFIG_DIR` is unset: set to that same path,

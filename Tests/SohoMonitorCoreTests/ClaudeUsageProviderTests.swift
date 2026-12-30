@@ -93,6 +93,16 @@ private final class FakeHelperRunner: EnvironmentCommandRunning, Sendable {
         #expect(environment["SOHO_CLAUDE_DEFAULT_PROFILE"] == "1")
     }
 
+    /// The remedy differs: a login made with `CLAUDE_CONFIG_DIR=~/.claude` is not the one the app reads.
+    @Test func theLoginRemedyFitsTheProfile() async {
+        let loggedOut = #"{"subscription_type":null,"rate_limits_available":false,"limits":null}"#
+        let runner = FakeHelperRunner(output: ClaudeFixtures.output(loggedOut))
+        let standard = ClaudeAccount(label: "Personal", configDir: "/Users/me/.claude")
+        #expect(await provider(runner).fetch(standard) == .failure(.defaultProfileNotLoggedIn))
+        #expect(await provider(runner).fetch(account) == .failure(.notLoggedIn))
+        #expect(!ClaudeUsageProblem.defaultProfileNotLoggedIn.message.contains("with this CLAUDE_CONFIG_DIR"))
+    }
+
     /// Claude Code would use a key, a token or another endpoint from the environment instead of the profile login.
     @Test func credentialsFromTheEnvironmentAreNotPassedOn() async throws {
         let runner = FakeHelperRunner(output: ClaudeFixtures.output(ClaudeFixtures.max))

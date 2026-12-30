@@ -72,6 +72,10 @@ directory only.
   Code binary with their own Claude subscription". Here the official binary does the call with its own login.
 - Claude Code status line (<https://code.claude.com/docs/en/statusline.md>): its `rate_limits` field has the 5-hour
   and 7-day windows only, no per-model row, and only while a local session runs.
+- Default profile (added 2026-12-30, #196): with `CLAUDE_CONFIG_DIR=~/.claude`, `claude auth status` creates
+  `~/.claude/.claude.json`; without the variable, `~/.claude.json` (observed on Linux). Claude Code authentication,
+  "Credential management" (<https://code.claude.com/docs/en/authentication.md>): with the variable set, Claude Code
+  "keys the macOS Keychain entry to that directory too".
 
 ## Rejected
 

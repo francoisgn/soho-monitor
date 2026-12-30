@@ -107,6 +107,8 @@ public struct ClaudeUsage: Sendable, Equatable {
 /// Why a profile has no fresh figures; `message` is shown in the card as is.
 public enum ClaudeUsageProblem: Error, Sendable, Equatable {
     case notLoggedIn
+    /// Same, for `~/.claude`: its login is the one of `claude` run without `CLAUDE_CONFIG_DIR`.
+    case defaultProfileNotLoggedIn
     case rateLimitsUnavailable(plan: String)
     /// The path as written for the user (`~` abbreviated).
     case configDirMissing(String)
@@ -122,6 +124,8 @@ public enum ClaudeUsageProblem: Error, Sendable, Equatable {
         switch self {
         case .notLoggedIn:
             "not logged in to a Claude plan: run `claude` with this CLAUDE_CONFIG_DIR, then /login"
+        case .defaultProfileNotLoggedIn:
+            "not logged in to a Claude plan: run `claude` without CLAUDE_CONFIG_DIR, then /login"
         case .rateLimitsUnavailable(let plan):
             "plan limits unavailable for this account (plan: \(plan))"
         case .configDirMissing(let path):

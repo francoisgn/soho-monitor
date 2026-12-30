@@ -202,7 +202,8 @@ A second card in the desktop panel, shown when the configuration lists Claude Co
   within the interval. One profile at a time, at background priority, 30 s timeout.
 - **Requirements**: Node.js 18.14+ and Claude Code, found in your login shell's `PATH` or in `/opt/homebrew/bin`,
   `/usr/local/bin`, `~/.local/bin`; each profile logged in once (`CLAUDE_CONFIG_DIR=<dir> claude`, then
-  `/login`; plain `claude` for the default profile, `~/.claude`).
+  `/login`). For the default profile, write `config_dir: ~/.claude` (this exact path, no link to it) and log in with
+  plain `claude`: a login made with `CLAUDE_CONFIG_DIR=~/.claude` is a different one, no longer read.
   Building the app needs `npm` (`scripts/bundle-app.sh` installs the helper's pinned dependency from its lockfile).
 
 | Key | Type | Default | Meaning |

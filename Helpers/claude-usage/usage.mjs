@@ -26,10 +26,12 @@ function fail(message) {
 }
 
 const executable = process.env.SOHO_CLAUDE_EXECUTABLE;
+const claudeEnvironment = { ...process.env };
 const defaultProfile = process.env.SOHO_CLAUDE_DEFAULT_PROFILE === "1";
 if (!process.env.CLAUDE_CONFIG_DIR && !defaultProfile) fail("CLAUDE_CONFIG_DIR is not set");
 else if (!executable) fail("SOHO_CLAUDE_EXECUTABLE is not set");
 else {
+  if (defaultProfile) delete claudeEnvironment.CLAUDE_CONFIG_DIR;
   let release = () => {};
   const idle = new Promise((resolve) => (release = resolve));
   // Keeps the session open without ever sending a message: the control request needs a live session only.
@@ -43,7 +45,7 @@ else {
       pathToClaudeCodeExecutable: executable,
       settingSources: [], // no user, project or local settings: hooks and plugins of the profile stay out
       persistSession: false, // no transcript written in the profile
-      env: { ...process.env },
+      env: claudeEnvironment,
     },
   });
   const stop = () => {
