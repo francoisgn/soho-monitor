@@ -266,7 +266,7 @@ with an API key kept in the Keychain; it has three sections, **Internet**, **Dev
   read again.
 - **Clients**: how many are connected (total, wired, wireless, VPN when there is one) and the last 120 totals. Teleport
   clients and types the app does not know are in the total only; the total's tooltip says how many. No client name or
-  address is read, kept or shown. One call per refresh for up to 200 clients, 10 at most: past 2000 clients the total
+  address is decoded, kept or shown. One call per refresh for up to 200 clients, 10 at most: past 2000 clients the total
   stays exact and the counts by type read "≥".
 - **States**: no gateway in the site: no Internet section; a call that fails shows its reason in the section; when the
   console does not answer, the last data stays dimmed with its age, then "Unreachable"; a missing or refused key stops

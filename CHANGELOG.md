@@ -15,7 +15,7 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 ### Added
 
 - UniFi card, clients section (#32): connected clients in total, wired, wireless and VPN, with the history of the
-  total; counts only, no client name or address is read. One more call per refresh for up to 200 clients.
+  total; counts only, no client name or address is decoded, kept or shown. One more call per refresh for up to 200 clients.
 - UniFi card, devices section (#31): counts and list of adopted and pending devices, problems first, uptime and
   firmware update mark; at most 4 uptime calls per refresh.
 - UniFi card, Internet section (#30): download and upload rates of the gateway's uplink with their history, polled

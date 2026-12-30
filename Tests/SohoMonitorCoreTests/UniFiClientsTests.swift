@@ -95,6 +95,7 @@ import Testing
         let counts = try await section(fetcher)
         #expect(counts.total == 1000)
         #expect(counts.wired == 400)
+        #expect(counts.history == [1000])
         #expect(counts.note == "Split counted on the first 400 of 1000 clients")
         #expect(clientRequests.count == 2)
     }
