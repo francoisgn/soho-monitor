@@ -88,7 +88,8 @@ A desktop card (above the wallpaper, below every window, on all Spaces) and a me
   on screen, and on demand. When the panel is hidden, fully covered or the screen is locked, scans slow down to once
   once every 6 hours at most (or `scan_interval_minutes` if longer; a failed attempt also waits that long), so the
   menu bar's first line is normally not older than that; a scan in flight is not cancelled. When the panel comes back on screen with a cache older than the interval, one scan
-  starts at once and the card shows the cached figures with their age meanwhile. One scan
+  starts at once and the card shows the cached figures with their age meanwhile. Opening the menu bar menu does the
+  same, whatever the panel's state: the menu shows the cached figures with "Scanning…" until the scan ends. One scan
   at a time, across processes too (a lock file next to the cache: `--scan` refuses while the app scans, and the
   reverse). A failed scan is retried after one interval (6 h off screen), not at once. A full pass of a well-filled home folder takes several minutes. iOS simulator runtimes come from
   `xcrun simctl runtime list -j`; the APFS container size, free space and the macOS volumes from `diskutil`.
@@ -127,7 +128,7 @@ are warnings.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `disk.scan_interval_minutes` | integer, 1–1440 | 30 | Minutes between two automatic scans while the panel is on screen (at most once every 6 h when it is not) |
+| `disk.scan_interval_minutes` | integer, 1–1440 | 30 | Minutes between two automatic scans while the panel is on screen (at most once every 6 h when it is not); opening the menu with an older cache starts one |
 | `disk.free_space.warning_below_percent` | number, 0–100 | 20 | Free space below this share of the disk: orange pill |
 | `disk.free_space.critical_below_percent` | number, 0–100 | 10 | Below this: red pill (must be lower than the warning) |
 | `disk.categories` | list, required | — | Categories, measured in this order |
@@ -260,9 +261,9 @@ The same path as text:
 
 1. **You describe** what to watch in `config.yaml`: disk categories, Claude Code profiles, the NAS.
 2. **Is the file valid?** The app checks it for changes every 2 seconds. An error is shown in the card and the menu, and the last valid configuration stays in use.
-3. **Is the panel on screen?** Hidden, fully covered, screen locked or display asleep: the app rests, and only a rare disk scan still runs (at most every 6 hours).
+3. **Is the panel on screen?** Hidden, fully covered, screen locked or display asleep: the app rests, and only a rare disk scan still runs (at most every 6 hours, or when you open the menu and the figures are older than your scan interval).
 4. **On screen, it measures and asks**: the size of each disk category, CPU and memory once a second, the Claude plan usage through your installed Claude Code (no prompt sent), and the Synology NAS over HTTPS, with its password from the Keychain and its certificate checked against your TLS setting.
-5. **You look**: the desktop panel shows one glass card per source, and a failed reading says why on its card. The menu bar menu shows the free disk space, toggles the panel and starts a scan.
+5. **You look**: the desktop panel shows one glass card per source, and a failed reading says why on its card. The menu bar menu shows the free disk space, toggles the panel and starts a scan, on request or by itself when its figures are out of date.
 
 Folders, tools and services:
 

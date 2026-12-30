@@ -333,4 +333,35 @@ private func snapshot(_ categories: [CategoryUsage], total: Int64 = 500 * gb, fr
         // The menu line would otherwise stay empty until the panel is shown.
         #expect(ScanSchedule.nextScan(lastUpdated: nil, intervalMinutes: 30, now: now, demand: .offScreen) == now)
     }
+
+    @Test func openingTheMenuWithACacheOlderThanTheIntervalIsDue() {
+        // 2 h old with a 30-minute interval: not due off screen (6 h cadence), due once somebody opens the menu.
+        let last = now.addingTimeInterval(-2 * 3600)
+        #expect(ScanSchedule.isDueOnMenuOpening(lastUpdated: last, intervalMinutes: 30, now: now, scanning: false))
+        #expect(ScanSchedule.isDueOnMenuOpening(lastUpdated: nil, intervalMinutes: 30, now: now, scanning: false))
+    }
+
+    @Test func openingTheMenuWithAFreshCacheIsNotDue() {
+        let last = now.addingTimeInterval(-29 * 60)
+        #expect(
+            ScanSchedule.isDueOnMenuOpening(lastUpdated: last, intervalMinutes: 30, now: now, scanning: false) == false)
+        // A long configured interval is kept.
+        #expect(
+            ScanSchedule.isDueOnMenuOpening(
+                lastUpdated: now.addingTimeInterval(-7 * 3600), intervalMinutes: 1440, now: now, scanning: false)
+                == false)
+    }
+
+    @Test func openingTheMenuDuringAScanIsNotDue() {
+        #expect(
+            ScanSchedule.isDueOnMenuOpening(lastUpdated: nil, intervalMinutes: 30, now: now, scanning: true) == false)
+    }
+
+    @Test func openingTheMenuAgainAfterAFailedScanWaitsOneInterval() {
+        let last = now.addingTimeInterval(-2 * 3600)
+        #expect(
+            ScanSchedule.isDueOnMenuOpening(
+                lastUpdated: last, lastAttempt: now.addingTimeInterval(-60), intervalMinutes: 30, now: now,
+                scanning: false) == false)
+    }
 }

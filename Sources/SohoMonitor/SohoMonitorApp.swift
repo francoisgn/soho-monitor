@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let system = SystemModel()
     private var panel: DesktopPanelController?
     private let credentialWindow = CredentialWindowController()
+    private let menuOpening = MenuOpening()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let synology = model.synology
@@ -48,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.setVisible(model.panelVisible)
         observePanelVisibility()
         observePanelAlpha()
+        menuOpening.observe { model.menuOpened() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -119,7 +121,7 @@ private struct MenuContent: View {
                 Text(step == .standard ? "\(step.name) (default)" : step.name).tag(step)
             }
         }
-        Button("Rescan Now") { model.rescanNow() }
+        Button(MenuOpening.rescanTitle) { model.rescanNow() }
             .keyboardShortcut("r")
             .disabled(model.isScanning || !model.configState.hasValidConfig)
         if model.synology.isEnabled {
