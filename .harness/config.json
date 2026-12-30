@@ -9,7 +9,6 @@
     ".claude/skills/feedback-triage/*",
     ".claude/skills/readme-update/*",
     ".claude/skills/status-report/*",
-    ".coderabbit.yaml",
     ".github/ISSUE_TEMPLATE/feedback.yml",
     ".github/repo-settings.json",
     ".harness/docs/COMPLIANCE.md",
@@ -46,7 +45,6 @@
     ".harness/scripts/toolchain-parity.py",
     ".harness/scripts/xcodebuild-signing.py",
     ".harness/templates/*",
-    "docs/DECISIONS.md",
     "docs/compliance/*",
     "docs/diagrams/*",
     "docs/lots/*"
