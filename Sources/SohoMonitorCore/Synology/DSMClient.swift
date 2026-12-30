@@ -87,8 +87,6 @@ public actor DSMClient {
     private var closed = false
     /// Closed, or quitting started (also covers a client made while it does).
     private var isClosed: Bool { closed || store.isQuitting }
-    /// The last request got no answer: quitting does not send one more to that NAS.
-    private var unanswered = false
     /// True while the login request is on the wire: the NAS may be opening a session.
     private var loginSent = false
     /// The logouts running, chained.
@@ -146,7 +144,7 @@ public actor DSMClient {
         closed = true
         if loginSent, let loginTask { _ = await loginTask.result }
         // Off the LAN, say: the logout would only hold the exit, and DSM expires the session.
-        if unanswered { session = nil }
+        if store.isSilent(baseURL) { session = nil }
         await logout()
     }
 
@@ -286,6 +284,8 @@ public actor DSMClient {
     }
 
     private func sendLogin(password: String) async throws(DSMError) -> Session {
+        // Also before the discovery: the retry of a refused login must not ask for one once quitting.
+        if isClosed { throw .closed }
         let auth = try await authAPI()
         var fields = [
             ("api", "SYNO.API.Auth"), ("version", String(auth.version)), ("method", "login"), ("account", account),
@@ -355,11 +355,11 @@ public actor DSMClient {
         let response: HTTPResponse
         do throws(TransportError) {
             response = try await transport.send(request)
-            unanswered = false
+            store.record(answered: true, by: baseURL)
         } catch {
             // Gone or restarting: what it serves may differ when it is back.
             if case .unreachable = error {
-                unanswered = true
+                store.record(answered: false, by: baseURL)
                 store.forgetDiscovery(of: baseURL)
             }
             switch error {

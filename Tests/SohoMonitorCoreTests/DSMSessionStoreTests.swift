@@ -263,6 +263,38 @@ private func info(_ client: DSMClient) async throws {
         #expect(transport.requests("SYNO.API.Auth logout").count == 1)
     }
 
+    /// The silence is the NAS's, not one client's: a test that timed out spares the polling client's logout too.
+    @Test func aNASSilentForAnotherClientGetsNoLogout() async throws {
+        let transport = nas()
+        let store = DSMSessionStore()
+        let polling = client(transport, store: store)
+        try await polling.login()
+        let silent = StubTransport()
+        silent.on("SYNO.API.Info query", .failure(.unreachable("timed out")))
+        silent.on("SYNO.API.Auth login", .failure(.unreachable("timed out")))
+        await #expect(throws: DSMError.unreachable("timed out")) { try await client(silent, store: store).login() }
+        await store.closeAll(within: bound, clock: ManualClock())
+        #expect(transport.requests("SYNO.API.Auth logout").isEmpty)
+    }
+
+    /// A login refused for a stale discovery once quitting started: no new discovery.
+    @Test func aStaleLoginAnsweredWhileQuittingSendsNothingMore() async throws {
+        let stub = nas()
+        stub.replace("SYNO.API.Auth login", json: DSMFixtures.error(104))
+        let transport = HeldTransport("login", stub)
+        let store = DSMSessionStore()
+        let client = client(transport, store: store)
+        let login = Task { try? await client.login() }
+        try await wait("the login was never sent") { transport.holding }
+        let quit = Task { await store.closeAll(within: bound, clock: ManualClock()) }
+        try await wait("quitting never started") { store.isQuitting }
+        transport.open()
+        await quit.value
+        await login.value
+        #expect(stub.requests("SYNO.API.Info query").count == 1)
+        #expect(stub.requests("SYNO.API.Auth login").count == 1)
+    }
+
     /// A call in flight at quit that then loses its session: no password read, discovery or login any more.
     @Test func aSessionLostWhileQuittingSendsNothingMore() async throws {
         let stub = nas()

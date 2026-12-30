@@ -18,6 +18,8 @@ public final class DSMSessionStore: Sendable {
     private struct State {
         var apis: [String: [String: DSMAPI]] = [:]
         var clients: [Client] = []
+        /// NAS whose last request, from any client, got no answer.
+        var silent: Set<String> = []
         var quitting = false
     }
 
@@ -39,6 +41,17 @@ public final class DSMSessionStore: Sendable {
 
     func remember(_ found: [String: DSMAPI], of nas: URL) {
         state.withLock { $0.apis[nas.absoluteString, default: [:]].merge(found) { _, new in new } }
+    }
+
+    func record(answered: Bool, by nas: URL) {
+        state.withLock { state in
+            if answered { state.silent.remove(nas.absoluteString) } else { state.silent.insert(nas.absoluteString) }
+        }
+    }
+
+    /// Quitting sends nothing more to such a NAS.
+    func isSilent(_ nas: URL) -> Bool {
+        state.withLock { $0.silent.contains(nas.absoluteString) }
     }
 
     /// True once quitting started: a client made from then on is closed from the start.
