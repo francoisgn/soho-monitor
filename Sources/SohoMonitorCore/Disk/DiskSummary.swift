@@ -64,7 +64,7 @@ public struct DiskGroup: Sendable, Equatable, Identifiable {
 
 /// Why a scan is partial, and what the card says about it.
 public enum PartialNote: Sendable, Equatable {
-    /// macOS privacy refused some folders: Full Disk Access fixes it. POSIX-unreadable folders, if any, come along.
+    /// macOS refused some folders, usually for privacy: Full Disk Access usually fixes it. POSIX-unreadable folders, if any, come along.
     case fullDiskAccess(unreadable: [String])
     /// Only POSIX permissions refused: these folders are not readable by the user, whatever the privacy settings.
     case unreadable([String])
@@ -74,10 +74,14 @@ public enum PartialNote: Sendable, Equatable {
     static let posixHeading =
         "Folders not readable by your user (POSIX permissions; Full Disk Access does not change them):"
 
-    /// The footer text (one line): the Full Disk Access request only when that is what is missing.
+    /// What is known, then what usually helps: no API tells whether Full Disk Access is on (`FullDiskAccess.swift`).
+    static let refusedHeading =
+        "macOS refused some folders (\"Operation not permitted\"): Full Disk Access usually lets SohoMonitor measure them."
+
+    /// The footer text (one line).
     public func footer(home: String) -> String {
         switch self {
-        case .fullDiskAccess: "partial: grant Full Disk Access to SohoMonitor"
+        case .fullDiskAccess: "partial: macOS refused some folders"
         case .incomplete: "partial: some sizes could not be measured"
         case .unreadable(let folders):
             "not readable by your user: \(folders.first.map { PathDisplay.short($0, home: home) } ?? "")"
@@ -92,7 +96,7 @@ public enum PartialNote: Sendable, Equatable {
         }
         let lines: [String] =
             switch self {
-            case .fullDiskAccess(let folders): ["Some folders need Full Disk Access to be measured."] + listing(folders)
+            case .fullDiskAccess(let folders): [Self.refusedHeading] + listing(folders)
             case .unreadable(let folders): listing(folders)
             case .incomplete(let folders):
                 ["Some sizes could not be measured (iOS runtimes need Xcode's simctl)."] + listing(folders)
