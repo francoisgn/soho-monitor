@@ -53,6 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // A `du` still running would otherwise go on after the app has quit.
         ProcessRunner.terminateRunning()
+        // Also run when macOS logs out, restarts or shuts down; not after a crash or a forced quit.
+        model.synology.closeSessions()
     }
 
     /// The Panel Opacity step and the accessibility settings that override it, applied live.

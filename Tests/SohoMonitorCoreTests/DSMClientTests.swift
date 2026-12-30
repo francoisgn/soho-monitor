@@ -441,6 +441,11 @@ final class GatedLoginTransport: HTTPTransport {
         let result = await SynologyConnection.test(config: config, password: "typed", transport: transport)
         #expect(result == .success(.trusted))
         #expect(transport.requests("SYNO.API.Auth login").first?["passwd"] == "typed")
+        // The logout follows the result (#68).
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while transport.requests("SYNO.API.Auth logout").isEmpty, ContinuousClock.now < deadline {
+            await Task.yield()
+        }
         #expect(transport.requests("SYNO.API.Auth logout").count == 1)
     }
 

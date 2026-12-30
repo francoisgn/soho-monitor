@@ -231,6 +231,10 @@ saved password); then it shows the NAS's data:
   covered by windows, screen locked or display asleep; a cycle already running finishes and is kept) and the network
   is up, one request at a time, one login kept between refreshes, also across off-screen periods; backoff up to 10
   minutes after failures. Back on screen, a cycle starts at once if one is due.
+- **Session**: a test shows its result as soon as DSM accepts the login and logs out afterwards. The API discovery is
+  kept while the app runs, and asked again after a configuration change, an unreachable NAS, a lost session or an
+  error an outdated one could explain. Quitting (also when you log out of macOS or shut the Mac down) logs out of
+  DSM, waiting 2 s at most; after a crash or a forced quit the session stays until DSM expires it.
 - **Demo**: `SOHO_MONITOR_NAS_DEMO=<folder of recorded DSM answers>` plays them back instead of the NAS (no Keychain,
   no network), e.g. the test fixtures, for screenshots.
 

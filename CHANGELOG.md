@@ -7,6 +7,8 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 
 ### Changed
 
+- NAS (#68, #174): a credential test shows its result without waiting for the DSM logout; the API discovery is kept
+  while the app runs; quitting logs out of the open DSM session, waiting 2 s at most.
 - Claude and NAS polling follow the panel's on-screen state (#106), like the CPU and memory cards: hidden, fully
   covered by windows, screen locked or display asleep, no Claude refresh and no NAS cycle starts (one in flight
   finishes and is kept; hiding the panel from the menu still cancels a Claude helper). Back on screen, what is due is

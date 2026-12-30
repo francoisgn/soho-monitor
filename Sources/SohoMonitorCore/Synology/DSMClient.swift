@@ -53,7 +53,8 @@ public enum DSMParameter: Sendable, Equatable {
 /// string, which would put the secrets in the URL).
 ///
 /// The session lives in memory only. A session error (105, 106, 107, 119) gets one fresh login and one retry; an
-/// auth error never retries. Concurrent calls share one login.
+/// auth error never retries. Concurrent calls share one login. The discovery is shared through `DSMSessionStore`; an
+/// error it could explain gets one new discovery and one retry.
 public actor DSMClient {
     public static let infoPath = "entry.cgi"
     /// The version the guide recommends (p. 15), used when the NAS supports it.
@@ -66,6 +67,9 @@ public actor DSMClient {
     private struct Session: Equatable {
         var sid: String
         var synoToken: String?
+        /// Where it was opened, for the logout: it must not need a discovery.
+        var authPath: String
+        var authVersion: Int
     }
 
     private let baseURL: URL
@@ -74,28 +78,38 @@ public actor DSMClient {
     private let transport: any HTTPTransport
     private let sessionName: String
 
-    private var apis: [String: DSMAPI] = [:]
+    private let store: DSMSessionStore
+    /// APIs already discovered again after an error, until a call succeeds: a persistent error costs one discovery.
+    private var rediscovered: Set<String> = []
     private var session: Session?
     private var loginTask: Task<Session, any Error>?
     /// Set by `close()`: no call, discovery or login is sent any more, and a login that was in flight is logged out.
     private var closed = false
+    /// True while the login request is on the wire: the NAS may be opening a session.
+    private var loginSent = false
+    /// The logouts running, chained.
+    private var ending: Task<Void, Never>?
 
     /// `password` is asked for at each login only (lazily: no Keychain read before a request is needed).
     public init(
         baseURL: URL, account: String, password: @escaping @Sendable () async -> Result<String, DSMError>,
-        transport: any HTTPTransport, sessionName: String = "soho-monitor"
+        transport: any HTTPTransport, sessionName: String = "soho-monitor", store: DSMSessionStore = DSMSessionStore()
     ) {
         self.baseURL = baseURL
         self.account = account
         self.password = password
         self.transport = transport
         self.sessionName = sessionName
+        self.store = store
+        closed = store.isQuitting
+        store.register(self)
     }
 
     /// The descriptions of these APIs, from the cache or one `SYNO.API.Info` query for the missing ones. An API the
     /// NAS does not list is absent from the result.
     public func apis(_ names: [String]) async throws(DSMError) -> [String: DSMAPI] {
-        let missing = names.filter { apis[$0] == nil }
+        var known = store.apis(of: baseURL)
+        let missing = names.filter { known[$0] == nil }
         if !missing.isEmpty {
             let request = HTTPRequest(
                 url: url(path: Self.infoPath),
@@ -105,9 +119,10 @@ public actor DSMClient {
                 ])
             let data = try await send(request, api: "SYNO.API.Info")
             let found = try DSMEnvelope.data([String: DSMAPI].self, from: data, api: "SYNO.API.Info")
-            apis.merge(found) { _, new in new }
+            store.remember(found, of: baseURL)
+            known.merge(found) { _, new in new }
         }
-        return apis.filter { names.contains($0.key) }
+        return known.filter { names.contains($0.key) }
     }
 
     /// Logs in now if there is no session (`Test connection`).
@@ -122,15 +137,32 @@ public actor DSMClient {
         await logout()
     }
 
-    /// Ends the session on the NAS (best effort) and forgets it.
+    /// `close`, then waits for a login already sent, so that its session is logged out too (quitting). A login not
+    /// sent yet is not waited for: it never is.
+    func closeAndWait() async {
+        closed = true
+        if loginSent, let loginTask { _ = await loginTask.result }
+        await logout()
+    }
+
+    /// Ends the session on the NAS (best effort) and forgets it. Returns once that logout, and any already running,
+    /// ended.
     public func logout() async {
-        guard let ended = session else { return }
+        let previous = ending
+        guard let ended = session else {
+            await previous?.value
+            return
+        }
         session = nil
-        guard let auth = try? await authAPI() else { return }
         let request = sessionRequest(
-            url: url(path: auth.path),
-            fields: [("api", "SYNO.API.Auth"), ("version", String(auth.version)), ("method", "logout")], ended)
-        _ = try? await send(request, api: "SYNO.API.Auth")
+            url: url(path: ended.authPath),
+            fields: [("api", "SYNO.API.Auth"), ("version", String(ended.authVersion)), ("method", "logout")], ended)
+        let task = Task {
+            await previous?.value
+            _ = try? await self.send(request, api: "SYNO.API.Auth")
+        }
+        ending = task
+        await task.value
     }
 
     /// Calls a method and returns the raw response body (the documented envelope, `success: true`).
@@ -138,17 +170,48 @@ public actor DSMClient {
         async throws(DSMError) -> Data
     {
         // The session first: without a saved password nothing at all is sent, not even the discovery.
+        _ = try await currentSession()
+        do throws(DSMError) {
+            let data = try await attempt(api, version: version, method: method, parameters)
+            rediscovered.remove(api)
+            return data
+        } catch  where Self.mayBeStaleDiscovery(error) && !rediscovered.contains(api) {
+            rediscovered.insert(api)
+            store.forgetDiscovery(of: baseURL)
+            let data = try await attempt(api, version: version, method: method, parameters)
+            rediscovered.remove(api)
+            return data
+        }
+    }
+
+    /// One call, with one fresh login and one retry on a session error.
+    private func attempt(_ api: String, version: Int, method: String, _ parameters: [String: DSMParameter])
+        async throws(DSMError) -> Data
+    {
         let first = try await currentSession()
         let description = try await resolve(api, version: version)
         do throws(DSMError) {
             return try await send(api, description, version: version, method: method, parameters, first)
         } catch .api(_, let code) where DSMError.sessionCodes.contains(code) {
+            // A session lost (not 105, a permission): the NAS may have restarted on another DSM.
+            if code != 105 { store.forgetDiscovery(of: baseURL) }
             let fresh = try await renewSession(replacing: first)
+            let again = try await resolve(api, version: version)
             do throws(DSMError) {
-                return try await send(api, description, version: version, method: method, parameters, fresh)
-            } catch .api(_, let again) where DSMError.sessionCodes.contains(again) {
-                throw again == 105 ? .permissionDenied : .sessionLost(code: again)
+                return try await send(api, again, version: version, method: method, parameters, fresh)
+            } catch .api(_, let code) where DSMError.sessionCodes.contains(code) {
+                throw code == 105 ? .permissionDenied : .sessionLost(code: code)
             }
+        }
+    }
+
+    /// Errors a discovery gone stale (another path or version since a DSM update) could explain: 102 no such API, 103
+    /// no such method, 104 version not supported (guide p. 8-9), or nothing at the path (HTTP 404).
+    static func mayBeStaleDiscovery(_ error: DSMError) -> Bool {
+        switch error {
+        case .api(_, let code): (102...104).contains(code)
+        case .invalidResponse(let detail): detail == "HTTP 404"
+        default: false
         }
     }
 
@@ -176,26 +239,47 @@ public actor DSMClient {
         if let loginTask {
             task = loginTask
         } else {
-            task = Task { try await self.performLogin() }
+            task = Task { try await self.openSession() }
             loginTask = task
         }
         let result = await task.result
         if loginTask == task { loginTask = nil }
         switch result {
         case .success(let fresh):
-            session = fresh
-            if closed {
-                await logout()
-                throw .closed
-            }
+            if closed { throw .closed }
             return fresh
         case .failure(let error):
             throw (error as? DSMError) ?? .invalidResponse("login failed")
         }
     }
 
+    /// The login task's work: the session is stored once, here, and logged out at once if the client was closed.
+    private func openSession() async throws -> Session {
+        defer { loginSent = false }
+        let fresh = try await performLogin()
+        session = fresh
+        if closed {
+            await logout()
+            throw DSMError.closed
+        }
+        return fresh
+    }
+
     private func performLogin() async throws(DSMError) -> Session {
         let password = try await self.password().get()
+        do throws(DSMError) {
+            do throws(DSMError) {
+                return try await sendLogin(password: password)
+            } catch  where Self.mayBeStaleDiscovery(error) {
+                store.forgetDiscovery(of: baseURL)
+                return try await sendLogin(password: password)
+            }
+        } catch .api(_, let code) {
+            throw DSMError.login(code: code)
+        }
+    }
+
+    private func sendLogin(password: String) async throws(DSMError) -> Session {
         let auth = try await authAPI()
         var fields = [
             ("api", "SYNO.API.Auth"), ("version", String(auth.version)), ("method", "login"), ("account", account),
@@ -204,12 +288,9 @@ public actor DSMClient {
         if auth.version >= 6 { fields.append(("enable_syno_token", "yes")) }
         var request = HTTPRequest(url: url(path: auth.path), fields: fields)
         request.timeout = Self.loginTimeout
-        let data: Data
-        do throws(DSMError) {
-            data = try await send(request, api: "SYNO.API.Auth")
-        } catch .api(_, let code) {
-            throw DSMError.login(code: code)
-        }
+        if closed { throw .closed }
+        loginSent = true
+        let data = try await send(request, api: "SYNO.API.Auth")
         struct LoginData: Decodable {
             var sid: String
             var synotoken: String?
@@ -217,7 +298,9 @@ public actor DSMClient {
         guard let login = try? DSMEnvelope.data(LoginData.self, from: data, api: "SYNO.API.Auth"),
             !login.sid.isEmpty
         else { throw .invalidResponse("SYNO.API.Auth login: no session id") }
-        return Session(sid: login.sid, synoToken: login.synotoken.flatMap { $0.isEmpty ? nil : $0 })
+        return Session(
+            sid: login.sid, synoToken: login.synotoken.flatMap { $0.isEmpty ? nil : $0 }, authPath: auth.path,
+            authVersion: auth.version)
     }
 
     private func authAPI() async throws(DSMError) -> (path: String, version: Int) {
@@ -267,6 +350,8 @@ public actor DSMClient {
         do throws(TransportError) {
             response = try await transport.send(request)
         } catch {
+            // Gone or restarting: what it serves may differ when it is back.
+            if case .unreachable = error { store.forgetDiscovery(of: baseURL) }
             switch error {
             case .unreachable(let reason): throw .unreachable(reason)
             case .tls(let failure): throw .tls(failure)
