@@ -99,18 +99,6 @@ import Testing
             fetch: { await fetch($0) })
     }
 
-    /// Waits in real time, at most 5 s, for `condition`: a regression then fails with its name instead of hanging the
-    /// whole run (a test's time limit does not end a continuation that is never resumed).
-    private func eventually(
-        _ what: Comment, sourceLocation: SourceLocation = #_sourceLocation, _ condition: () async -> Bool
-    ) async {
-        for _ in 0..<500 {
-            if await condition() { return }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        Issue.record("never happened: \(what)", sourceLocation: sourceLocation)
-    }
-
     /// The refresher waits again (its fetches are done).
     private func settled(sourceLocation: SourceLocation = #_sourceLocation) async {
         await eventually("the refresher sleeps", sourceLocation: sourceLocation) { clock.sleeperCount > 0 }
