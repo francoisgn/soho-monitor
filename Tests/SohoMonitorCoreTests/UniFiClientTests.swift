@@ -174,11 +174,12 @@ enum UniFiFixtures {
                 UniFiSite(id: UniFiFixtures.id(2), name: "Second Site", internalReference: "site-two"),
             ])
         let devices = try await client.devices(siteID: site).items
-        #expect(devices.map(\.name) == ["Gateway", "Access Point", "Old Switch"])
-        #expect(devices.map(\.state) == ["ONLINE", "OFFLINE", "SOME_NEW_STATE"])
-        #expect(devices.map(\.features) == [["gateway", "switching"], ["accessPoint"], ["switching"]])
+        #expect(devices.map(\.name) == ["Gateway", "Access Point", "Old Switch", "Office AP"])
+        #expect(devices.map(\.state) == ["ONLINE", "OFFLINE", "SOME_NEW_STATE", "ONLINE"])
+        #expect(
+            devices.map(\.features) == [["gateway", "switching"], ["accessPoint"], ["switching"], ["accessPoint"]])
         // Absent from the device list of the 9.x documents.
-        #expect(devices.map(\.firmwareUpdatable) == [false, true, nil])
+        #expect(devices.map(\.firmwareUpdatable) == [false, true, nil, true])
         #expect(
             try await client.statistics(siteID: site, deviceID: device)
                 == UniFiDeviceStatistics(

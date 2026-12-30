@@ -30,7 +30,7 @@
 
 - 🟢 One SwiftUI app, configured by a YAML file you version with your dotfiles: it replaces an Übersicht widget (shell + JSX) with real glass and live sampling.
 - 🟢 Working today: the **disk**, **CPU / memory**, **Claude** and **NAS** (Synology) cards, in a menu bar extra and a movable desktop panel.
-- 🟠 The only helper is a small Node script for the Claude card (official Claude Agent SDK); the UniFi card shows only the Internet throughput so far, see the [issues](https://github.com/francoisgn/soho-monitor/issues).
+- 🟠 The only helper is a small Node script for the Claude card (official Claude Agent SDK); the UniFi card shows the Internet throughput and the devices, not yet the clients, see the [issues](https://github.com/francoisgn/soho-monitor/issues).
 - 🔴 Never sends a prompt, never reads a token or the Keychain for Claude; secrets stay in the Keychain.
 
 The desktop panel stacks glass cards for CPU, memory, disk, Claude plan usage and the Synology NAS; every card is
@@ -43,7 +43,7 @@ described, with a screenshot, in its own section below.
 | Disk | Usage of the startup volume by configurable groups and categories (YAML), segmented bar, legend, top 3 folders per group, free space thresholds | 🟢 done |
 | System | CPU and memory cards (large figure, thin bar, sparkline of the last 120 samples, chip and core pills, memory pressure and swap) on the desktop panel; GPU, network, busiest processes and menu bar indicators to come | 🔵 in progress |
 | Synology | NAS card: volume usage and health, storage pool and disk health, CPU · RAM · disk activity, temperature and uptime, Docker containers with a status dot, DSM update badge; DSM Web API with a dedicated account, password in the Keychain, per-host TLS policy (system, pinned SHA-256, opt-out), polled only while the panel is on screen | 🟢 done |
-| UniFi | WAN, devices, clients, throughput, through the UniFi Network local integration API (read-only, GET); the card shows the Internet throughput of the gateway, devices and clients are to come | 🔵 in progress |
+| UniFi | WAN, devices, clients, throughput, through the UniFi Network local integration API (read-only, GET); the card shows the Internet throughput of the gateway and the devices (state, uptime, firmware update), clients are to come | 🔵 in progress |
 | Claude | Usage of your Claude plans, one block per Claude Code profile: weekly limit bar, 5-hour session and per-model weekly lines (ring, percent, short reset time), pace colours | 🟢 done |
 
 Design: Apple system fonts (SF Pro, SF Pro Rounded for figures), native materials and Liquid Glass (macOS 26),
@@ -249,7 +249,7 @@ saved password); then it shows the NAS's data:
 ## UniFi module
 
 The UniFi card, shown when the configuration has a `unifi:` section. It reads the UniFi Network local integration API
-with an API key kept in the Keychain; for now it has one section, **Internet**; devices and clients are to come.
+with an API key kept in the Keychain; it has two sections, **Internet** and **Devices**; clients are to come.
 
 - **Throughput**: one pill per direction (`↓` download, `↑` upload) and its last 120 samples, drawn from zero: the
   current rates of the gateway's uplink, as its latest statistics report them. The API document does not say whether
@@ -257,6 +257,11 @@ with an API key kept in the Keychain; for now it has one section, **Internet**; 
   please open an issue.
 - **Not shown**: the state and the address of the WAN, which the API does not give (v11.0.97 and v11.1.65). A gateway
   device that is not online has a pill with its state, and no throughput.
+- **Devices**: counts (adopted, online, offline, other, pending), then up to 8 devices, problems first: state, or
+  uptime for an online one, and a mark for a firmware update. A state the app does not know is shown as sent. Devices
+  waiting for adoption need UniFi Network 10 or later; an older console shows none.
+- **Uptimes**: one call per device, so at most 4 per refresh (plus the gateway's), each device read again after 10
+  minutes. With many devices the uptimes appear over several refreshes, and one can be that old.
 - **States**: no gateway in the site: no Internet section; a call that fails shows its reason in the section; when the
   console does not answer, the last data stays dimmed with its age, then "Unreachable"; a missing or refused key stops
   polling until **Check Again**, which reads it from the Keychain again.

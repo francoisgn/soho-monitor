@@ -15,8 +15,13 @@ public final class UniFiReplayTransport: HTTPTransport {
     public func send(_ request: HTTPRequest) async throws(TransportError) -> HTTPResponse {
         // The last part of the path names the resource: "sites", "devices", "latest" (a device's statistics).
         let resource = request.url.lastPathComponent
-        let name = resource == "latest" ? "device-statistics" : resource
-        guard let data = try? Data(contentsOf: directory.appending(path: "\(name).json")) else {
+        let names =
+            resource == "latest"
+            // `.../devices/<id>/statistics/latest`: the device's own file when there is one.
+            ? ["device-statistics-\(request.url.pathComponents.dropLast(2).last ?? "")", "device-statistics"]
+            : [resource]
+        let files = names.lazy.compactMap { try? Data(contentsOf: self.directory.appending(path: "\($0).json")) }
+        guard let data = files.first else {
             return HTTPResponse(status: 404, body: Data())
         }
         return HTTPResponse(status: 200, body: data)

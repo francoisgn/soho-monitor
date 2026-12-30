@@ -14,6 +14,8 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 
 ### Added
 
+- UniFi card, devices section (#31): counts and list of adopted and pending devices, problems first, uptime and
+  firmware update mark; at most 4 uptime calls per refresh.
 - UniFi card, Internet section (#30): download and upload rates of the gateway's uplink with their history, polled
   every `unifi.interval_seconds` (at least 30) while the panel is on screen; new `unifi:` section (`host`,
   `keychain_item`, `tls`, `interval_seconds`). The WAN state and address are not shown: the integration API does not

@@ -1,8 +1,8 @@
 {
   "offset": 0,
   "limit": 200,
-  "count": 3,
-  "totalCount": 3,
+  "count": 4,
+  "totalCount": 4,
   "data": [
     {
       "id": "00000000-0000-4000-8000-000000000011",
@@ -51,6 +51,23 @@
       ],
       "interfaces": [
         "ports"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000014",
+      "macAddress": "00:00:5e:00:53:0e",
+      "ipAddress": "192.0.2.14",
+      "name": "Office AP",
+      "model": "AP-TEST",
+      "state": "ONLINE",
+      "supported": true,
+      "firmwareVersion": "6.6.55",
+      "firmwareUpdatable": true,
+      "features": [
+        "accessPoint"
+      ],
+      "interfaces": [
+        "radios"
       ]
     }
   ]
