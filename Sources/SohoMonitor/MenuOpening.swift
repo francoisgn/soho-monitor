@@ -11,7 +11,7 @@ final class MenuOpening: NSObject {
 
     private var onOpen: (() -> Void)?
 
-    /// Calls `onOpen` at each opening, from the notification: it must return at once, the menu waits for it.
+    /// Calls `onOpen` just after each opening, with the menu already on screen.
     func observe(_ onOpen: @escaping () -> Void) {
         let first = self.onOpen == nil
         self.onOpen = onOpen
@@ -21,9 +21,12 @@ final class MenuOpening: NSObject {
     }
 
     @objc private func menuDidBeginTracking(_ notification: Notification) {
-        guard let menu = notification.object as? NSMenu,
-            menu.items.contains(where: { $0.title == Self.rescanTitle })
-        else { return }
-        onOpen?()
+        guard let menu = notification.object as? NSMenu else { return }
+        // Not read here: SwiftUI fills the menu after this notification, so at the first opening it is still empty
+        // (seen in the bundled app). The main queue also runs while a menu is tracked: the menu is open by then.
+        Task {
+            guard menu.items.contains(where: { $0.title == Self.rescanTitle }) else { return }
+            onOpen?()
+        }
     }
 }
