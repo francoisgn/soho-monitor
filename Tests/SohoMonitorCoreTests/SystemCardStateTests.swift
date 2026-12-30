@@ -186,27 +186,34 @@ private final class Scripted<Value: Sendable>: MetricCollector, Sendable {
 }
 
 @Suite struct SystemCollectorTests {
-    @Test func samplesBothPartsAndKeepsAFailureToItsOwnPart() async throws {
+    @Test func samplesEveryPartAndKeepsAFailureToItsOwnPart() async throws {
         let cpu = Scripted<CPUUsage>([.success(nil), .failure(.unreadable("cpu gone")), .success(Fixture.cpu(0.5))])
         let reading = Fixture.memory(usedPages: 1)
         let memory = Scripted<MemoryReading>([.success(reading), .success(reading), .failure(.unreadable("mem gone"))])
-        let collector = SystemCollector(cpu: cpu, memory: memory)
+        let network = Scripted<NetworkReading>([
+            .success(.offline), .success(nil), .failure(.unreadable("net gone")),
+        ])
+        let collector = SystemCollector(cpu: cpu, memory: memory, network: network)
 
         let first = try await collector.sample()
-        #expect(first == SystemSample(cpu: nil, memory: .value(reading)))
+        #expect(first == SystemSample(cpu: nil, memory: .value(reading), network: .value(.offline)))
         let second = try await collector.sample()
         #expect(second?.cpu == .unavailable(String(describing: ProbeError.unreadable("cpu gone"))))
         #expect(second?.memory == .value(reading))
+        #expect(second?.network == nil)
         let third = try await collector.sample()
         #expect(third?.cpu == .value(Fixture.cpu(0.5)))
         #expect(third?.memory == .unavailable(String(describing: ProbeError.unreadable("mem gone"))))
+        #expect(third?.network == .unavailable(String(describing: ProbeError.unreadable("net gone"))))
     }
 
-    @Test func resetResetsBothParts() async {
+    @Test func resetResetsEveryPart() async {
         let cpu = Scripted<CPUUsage>([])
         let memory = Scripted<MemoryReading>([])
-        await SystemCollector(cpu: cpu, memory: memory).reset()
+        let network = Scripted<NetworkReading>([])
+        await SystemCollector(cpu: cpu, memory: memory, network: network).reset()
         #expect(cpu.resets.withLock { $0 } == 1)
         #expect(memory.resets.withLock { $0 } == 1)
+        #expect(network.resets.withLock { $0 } == 1)
     }
 }

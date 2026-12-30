@@ -1,7 +1,7 @@
 import SohoMonitorCore
 import SwiftUI
 
-/// Metrics of the compact CPU and memory cards: shorter than the other cards, same content.
+/// Metrics of the compact system cards: shorter than the other cards, same content.
 private enum Compact {
     static let spacing: CGFloat = 6
     static let padding = EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
@@ -26,6 +26,16 @@ struct MemoryCard: View {
     }
 }
 
+/// The network card, full width: download rate, upload rate, both histories on one scale, then the interface and its
+/// local addresses. The pills wrap: more of them fit without changing the layout.
+struct NetworkCard: View {
+    let card: MetricCardModel
+
+    var body: some View {
+        MetricCard(card: card, symbol: "network", title: "Network", accent: CardColor.network, isRate: true)
+    }
+}
+
 /// A compact card. Its body reads only the header; the bar, the line and the pills read their own property in their
 /// own view, so a tick that changes only the line redraws only the line (#107).
 private struct MetricCard: View {
@@ -33,6 +43,8 @@ private struct MetricCard: View {
     let symbol: String
     let title: String
     let accent: Color
+    /// A rate has no maximum: no bar, and two lines scaled to their highest value.
+    var isRate = false
 
     var body: some View {
         let header = card.header
@@ -43,8 +55,12 @@ private struct MetricCard: View {
                 compact: true
             )
             .help(header.help)
-            CardBar(card: card, tint: tint)
-            CardLine(card: card, tint: tint)
+            if isRate {
+                RateLines(card: card, tint: tint)
+            } else {
+                CardBar(card: card, tint: tint)
+                CardLine(card: card, tint: tint)
+            }
             CardPills(card: card, accent: accent)
         }
     }
@@ -66,6 +82,26 @@ private struct CardLine: View {
     var body: some View {
         Sparkline(
             values: card.line, capacity: SystemModel.historyCapacity, tint: tint, height: Compact.sparklineHeight)
+    }
+}
+
+private struct RateLines: View {
+    let card: MetricCardModel
+    let tint: Color
+
+    var body: some View {
+        let (download, upload) = (card.line, card.secondLine)
+        let scale = SparklineScale.Domain.upTo(NetworkRate.scalePeak(download, upload))
+        ZStack {
+            Sparkline(
+                values: download, domain: scale, capacity: SystemModel.historyCapacity, tint: tint,
+                height: Compact.sparklineHeight)
+            if !upload.isEmpty {
+                Sparkline(
+                    values: upload, domain: scale, capacity: SystemModel.historyCapacity, tint: CardColor.upload,
+                    height: Compact.sparklineHeight, filled: false)
+            }
+        }
     }
 }
 
@@ -130,6 +166,30 @@ private enum PreviewData {
                 MetricCardState(capacity: SystemModel.historyCapacity, display: .memory(status), history: history)))
     }
 
+    /// Documentation addresses only (RFC 5737, RFC 3849).
+    static func network(_ kind: NetworkInterface.Kind, _ name: String, download: Double, upload: Double)
+        -> MetricStatus<NetworkReading>
+    {
+        .value(
+            .online(
+                NetworkActivity(
+                    interface: NetworkInterface(kind: kind, name: name), ipv4: ["192.0.2.10"],
+                    ipv6: ["2001:db8::1:2a5f:10", "2001:db8::2"],
+                    rate: NetworkRate(download: download, upload: upload))))
+    }
+
+    @MainActor static func networkCard(
+        _ status: MetricStatus<NetworkReading>, unit: NetworkRateUnit = .bytes, peak: Double = 0
+    ) -> NetworkCard {
+        let download = wave(0.5, 0.35).map { max(0, $0) * peak }
+        let upload = wave(0.15, 0.08).map { max(0, $0) * peak }
+        return NetworkCard(
+            card: MetricCardModel(
+                MetricCardState(
+                    capacity: SystemModel.historyCapacity, display: .network(status, unit: unit), history: download,
+                    secondHistory: upload)))
+    }
+
     static func memory(usedPages: UInt64, pressure: MemoryPressure?) -> MetricStatus<MemoryReading> {
         let pages = VMPageCounts(
             free: 0, active: usedPages, inactive: 0, speculative: 0, wired: 80_000, compressed: 40_000, purgeable: 0,
@@ -164,6 +224,22 @@ private enum PreviewData {
             PreviewData.cpuCard(.unavailable("host_processor_info: (os/kern) failure"), history: [])
             PreviewData.memoryCard(.loading, history: [])
         }
+    }
+    .frame(width: PanelMetrics.outerWidth)
+    .padding(24)
+}
+
+#Preview("Network") {
+    VStack(spacing: -PanelMetrics.shadowMargin) {
+        PreviewData.networkCard(
+            PreviewData.network(.wifi, "en0", download: 12_400_000, upload: 1_200_000), peak: 14_000_000)
+        PreviewData.networkCard(
+            PreviewData.network(.ethernet, "en7", download: 118_000_000, upload: 9_000_000), unit: .bits,
+            peak: 130_000_000)
+        PreviewData.networkCard(PreviewData.network(.wifi, "en0", download: 2_000, upload: 1_000), peak: 9_000)
+        PreviewData.networkCard(.value(.offline))
+        PreviewData.networkCard(.unavailable("getifaddrs: Cannot allocate memory"))
+        PreviewData.networkCard(.loading)
     }
     .frame(width: PanelMetrics.outerWidth)
     .padding(24)

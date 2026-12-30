@@ -19,6 +19,8 @@ public enum SparklineScale {
         /// From zero to the highest value (rates): small variations of a quiet line stay small. Below zero or
         /// non-finite → 0.
         case fromZero
+        /// From zero to a given peak: two lines (download, upload) drawn on one scale. Clamped; non-finite → 0.
+        case upTo(Double)
     }
 
     public static func normalized(_ values: [Double], domain: Domain) -> [Double] {
@@ -33,7 +35,10 @@ public enum SparklineScale {
             return values.map { $0.isFinite ? ($0 - low) / (high - low) : 0.5 }
         case .fromZero:
             guard let high = values.filter(\.isFinite).max(), high > 0 else { return values.map { _ in 0 } }
-            return values.map { MetricFraction.clamped($0 / high) ?? 0 }
+            return normalized(values, domain: .upTo(high))
+        case .upTo(let peak):
+            guard peak > 0 else { return values.map { _ in 0 } }
+            return values.map { MetricFraction.clamped($0 / peak) ?? 0 }
         }
     }
 }

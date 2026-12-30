@@ -121,6 +121,12 @@ disk:
     - group: Caches
       paths: [~/Library/Caches]
 
+# System cards (optional, as is every key; a section left without any key is an error: remove it too).
+system:
+  network:
+    # Unit of the network card's rates: `bytes` (KB/s, MB/s, GB/s) or `bits` (kbps, Mbps, Gbps).
+    rate_unit: bytes
+
 # Claude plan usage (optional: without this section, or with no account, the Claude card is off).
 # One block per Claude Code profile, in this order: a bar with the weekly limit (all models), then one line (ring,
 # percent, reset) per 5-hour session and per-model weekly limit. Figures come from Claude Code itself through a

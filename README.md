@@ -5,8 +5,8 @@
 <h1 align="center">SoHo Monitor</h1>
 
 <p align="center">
-  <strong>A native macOS system monitor for a small office or home office: your disk by your own categories, live CPU and memory, the NAS and your Claude plan usage.</strong><br>
-  <sub>disk usage by category · live CPU and memory · Synology NAS card · Claude plan usage · menu bar extra and Liquid Glass desktop panel</sub>
+  <strong>A native macOS system monitor for a small office or home office: your disk by your own categories, live CPU, memory and network, the NAS and your Claude plan usage.</strong><br>
+  <sub>disk usage by category · live CPU, memory and network · Synology NAS card · Claude plan usage · menu bar extra and Liquid Glass desktop panel</sub>
 </p>
 
 <p align="center">
@@ -29,11 +29,11 @@
 ## TL;DR
 
 - 🟢 One SwiftUI app, configured by a YAML file you version with your dotfiles: it replaces an Übersicht widget (shell + JSX) with real glass and live sampling.
-- 🟢 Working today: the **disk**, **CPU / memory**, **Claude** and **NAS** (Synology) cards, in a menu bar extra and a movable desktop panel.
+- 🟢 Working today: the **disk**, **CPU / memory**, **network**, **Claude** and **NAS** (Synology) cards, in a menu bar extra and a movable desktop panel.
 - 🟠 The only helper is a small Node script for the Claude card (official Claude Agent SDK); the UniFi card is not finished (no menu bar indicator yet), see the [issues](https://github.com/francoisgn/soho-monitor/issues).
 - 🔴 Never sends a prompt, never reads a token or the Keychain for Claude; secrets stay in the Keychain.
 
-The desktop panel stacks glass cards for CPU, memory, disk, Claude plan usage and the Synology NAS; every card is
+The desktop panel stacks glass cards for CPU, memory, network, disk, Claude plan usage and the Synology NAS; every card is
 described, with a screenshot, in its own section below.
 
 ## Features
@@ -41,7 +41,7 @@ described, with a screenshot, in its own section below.
 | Module | What it shows | Status |
 |---|---|---|
 | Disk | Usage of the startup volume by configurable groups and categories (YAML), segmented bar, legend, top 3 folders per group, free space thresholds | 🟢 done |
-| System | CPU and memory cards (large figure, thin bar, sparkline of the last 120 samples, chip and core pills, memory pressure and swap) on the desktop panel; GPU, network, busiest processes and menu bar indicators to come | 🔵 in progress |
+| System | CPU and memory cards (large figure, thin bar, sparkline of the last 120 samples, chip and core pills, memory pressure and swap) and a network card (download and upload rates, interface, local addresses) on the desktop panel; GPU, Wi-Fi details, public IP, busiest processes and menu bar indicators to come | 🔵 in progress |
 | Synology | NAS card: volume usage and health, storage pool and disk health, CPU · RAM · disk activity, temperature and uptime, Docker containers with a status dot, DSM update badge; DSM Web API with a dedicated account, password in the Keychain, per-host TLS policy (system, pinned SHA-256, opt-out), polled only while the panel is on screen | 🟢 done |
 | UniFi | WAN, devices, clients, throughput, through the UniFi Network local integration API (read-only, GET); the card shows the Internet throughput of the gateway, the devices (state, uptime, firmware update) and the number of connected clients | 🔵 in progress |
 | Claude | Usage of your Claude plans, one block per Claude Code profile: weekly limit bar, 5-hour session and per-model weekly lines (ring, percent, short reset time), pace colours | 🟢 done |
@@ -150,9 +150,10 @@ A category has either `paths` or `source`. Put the most specific paths first (De
 
 ## System module
 
-Two glass cards above the disk card on the desktop panel:
+Three glass cards above the disk card on the desktop panel, CPU and memory side by side, then the network:
 
 <p align="center"><img src="docs/images/system-cards.png" alt="CPU and memory cards" width="420"></p>
+<p align="center"><img src="docs/images/network-card.png" alt="Network card with made-up values: download 12.4 MB/s, upload 1.2 MB/s, two history lines, pills Wi-Fi en0, a local IPv4 and a local IPv6 address" width="420"></p>
 
 - **CPU**: total usage of all cores (user + system + nice ticks over all ticks between two samples, from
   `host_processor_info`), chip name (`machdep.cpu.brand_string`), core count and the split per performance level
@@ -164,6 +165,17 @@ Two glass cards above the disk card on the desktop panel:
   memory-pressure source, seeded by `kern.memorystatus_vm_pressure_level`), swap used (`vm.swapusage`). Sizes in
   binary units (16 GB = 16 GiB). The bar turns orange / red with the pressure level, or above 85 % / 95 % used when
   the pressure is unknown.
+- **Network**: download rate (large figure, filled line), upload rate (below the title, thin line), both lines on one
+  scale; the interface and its local IPv4 and IPv6 addresses (`+N`: more of them, listed on hover; link-local ones
+  left out). "Offline" when no physical interface is connected.
+  - One interface is measured, the primary one (`NWPathMonitor`, event driven), not a sum: a VPN tunnel (`utun`),
+    a bridge or a virtual machine passes through it, and would be counted twice. With a VPN, the figures are those of
+    the encrypted traffic. Traffic on a second connected interface is not shown.
+  - Rates are byte deltas of `getifaddrs` over the elapsed time. macOS gives an app 32-bit counters, which wrap every
+    4 GB: handled, within what the link speed allows (a counter that restarts can still, rarely, pass for a wrap). After a wake, a hidden panel or a change of interface, the rate starts again from two new samples.
+  - Unit: `system.network.rate_unit` in the configuration, `bytes` (default: KB/s, MB/s, GB/s) or `bits` (kbps, Mbps,
+    Gbps), decimal.
+  - The addresses are shown on the card only: never logged, saved or sent. No permission is needed.
 - **Sampling**: once per second, and only while the panel is on screen: hidden, or fully covered by windows
   (`NSWindow` occlusion state), nothing is sampled. After the Mac wakes, the first CPU sample is dropped rather than averaged over the sleep. A
   metric that cannot be read shows a dash and the reason in a red pill, never a fake 0 %.
@@ -314,7 +326,7 @@ The same path as text:
 1. **You describe** what to watch in `config.yaml`: disk categories, Claude Code profiles, the NAS.
 2. **Is the file valid?** The app checks it for changes every 2 seconds. An error is shown in the card and the menu, and the last valid configuration stays in use.
 3. **Is the panel on screen?** Hidden, fully covered, screen locked or display asleep: the app rests, and only a rare disk scan still runs (at most every 6 hours).
-4. **On screen, it measures and asks**: the size of each disk category, CPU and memory once a second, the Claude plan usage through your installed Claude Code (no prompt sent), and the Synology NAS over HTTPS, with its password from the Keychain and its certificate checked against your TLS setting.
+4. **On screen, it measures and asks**: the size of each disk category, CPU, memory and network once a second, the Claude plan usage through your installed Claude Code (no prompt sent), and the Synology NAS over HTTPS, with its password from the Keychain and its certificate checked against your TLS setting.
 5. **You look**: the desktop panel shows one glass card per source, and a failed reading says why on its card. The menu bar menu shows the free disk space, toggles the panel and starts a scan.
 
 Folders, tools and services:

@@ -17,6 +17,9 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 
 ### Added
 
+- Network card (#8): download and upload rates of the primary interface with their history, its type and name, local
+  IPv4 and IPv6 addresses, "Offline"; sampled with CPU and memory, only while the panel is on screen. New optional key
+  `system.network.rate_unit` (`bytes`, `bits`).
 - Full Disk Access (#43): when macOS refuses folders to a scan, the disk card says so and opens the right pane of System
   Settings; dismissible for good, gone after a scan without refusal, one new scan on the way back or at the relaunch.
   Inferred from the scan's own refusals only, and worded so: the footer no longer says that the access is missing.

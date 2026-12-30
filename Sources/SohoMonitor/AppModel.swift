@@ -28,6 +28,8 @@ final class AppModel {
     @ObservationIgnored private(set) var panelDemand = PanelDemand.off
     /// Told of every `panelDemand` change, after Claude and the NAS; set by the app delegate for the system cards.
     @ObservationIgnored var onPanelDemand: ((PanelDemand) -> Void)?
+    /// Told of the `system:` section at each (re)load; set by the app delegate for the system cards.
+    @ObservationIgnored var onSystemConfig: ((SystemConfig) -> Void)?
     /// The panel's window is ordered in and not fully occluded, as `DesktopPanelController` last reported it.
     @ObservationIgnored private var panelOnScreen = false
     /// How opaque the desktop panel's tiles are, picked in the menu bar menu. A UI preference saved in UserDefaults,
@@ -141,6 +143,7 @@ final class AppModel {
         claude.apply(configState.config.claude)
         synology.apply(configState.config.synology)
         unifi.apply(configState.config.unifi)
+        onSystemConfig?(configState.config.system)
         guard configState.hasValidConfig else { return }
         switch ConfigChange.diskAction(from: previous, to: configState.config, scanning: isScanning) {
         case .keepRunning: break

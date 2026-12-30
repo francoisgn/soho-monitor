@@ -67,6 +67,7 @@ enum Benchmarks {
             Benchmark(name: "CPUUsage.between (\(cores) cores)") { blackHole(CPUUsage.between(old, new)) },
             Benchmark(name: "MachMemory.pages") { blackHole(try? MachMemory.pages()) },
             Benchmark(name: "MachMemory.swapUsage") { blackHole(MachMemory.swapUsage()) },
+            Benchmark(name: "SystemInterfaces.read (lo0)") { blackHole(try? SystemInterfaces.read("lo0")) },
             Benchmark(name: "RingBuffer.elements (120)") { blackHole(ring.elements) },
             Benchmark(name: "SparklineScale.normalized unit (120)") {
                 blackHole(SparklineScale.normalized(history, domain: .unit))

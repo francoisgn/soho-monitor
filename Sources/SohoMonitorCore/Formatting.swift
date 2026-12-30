@@ -52,6 +52,19 @@ public enum BitRateFormat {
     }
 }
 
+/// Network rates in bytes per second, decimal units.
+public enum ByteRateFormat {
+    /// "850 KB/s", "12.4 MB/s", "1.25 GB/s"; negative reads as zero. The thresholds are on the rounded value, as in
+    /// `ByteFormat`: never "1000 KB/s".
+    public static func short(_ bytesPerSecond: Double) -> String {
+        let kilobytes = max(0, bytesPerSecond) / 1000
+        if kilobytes < 999.5 { return String(format: "%.0f KB/s", kilobytes) }
+        let megabytes = kilobytes / 1000
+        if megabytes < 999.95 { return String(format: "%.1f MB/s", megabytes) }
+        return String(format: "%.2f GB/s", megabytes / 1000)
+    }
+}
+
 /// Percentages, all rounded the same way (half away from zero).
 public enum PercentFormat {
     /// The large figure of a card: `0.234` → "23%"; nil or NaN → "—" (never a fake 0 %).

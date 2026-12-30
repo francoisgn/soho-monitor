@@ -12,6 +12,8 @@ enum CardColor {
     static let memory = Color.green
     static let disk = Color.orange
     static let network = Color.cyan
+    /// The upload line over the download one.
+    static let upload = Color.indigo
     static let nas = Color.indigo
     static let unifi = Color.teal
     /// The Claude gauge's colour in the app icon.
@@ -370,15 +372,19 @@ struct Sparkline: View {
     var tint: Color
     /// Drawing height; the compact CPU and memory cards use a shorter one.
     var height: CGFloat = 30
+    /// The soft fill below the line; without it for a line drawn over another one.
+    var filled = true
 
     var body: some View {
         let heights = SparklineScale.normalized(values, domain: domain)
         ZStack(alignment: .topLeading) {
             if heights.count >= 2 {
-                SparklineShape(heights: heights, capacity: capacity, closed: true)
-                    .fill(
-                        LinearGradient(
-                            colors: [tint.opacity(0.35), tint.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                if filled {
+                    SparklineShape(heights: heights, capacity: capacity, closed: true)
+                        .fill(
+                            LinearGradient(
+                                colors: [tint.opacity(0.35), tint.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                }
                 SparklineShape(heights: heights, capacity: capacity, closed: false)
                     .stroke(tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
             } else {
