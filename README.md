@@ -224,7 +224,8 @@ saved password); then it shows the NAS's data:
 - **DSM update**: a badge with the new version when DSM has one, checked every `update_interval_hours`; nothing is
   ever downloaded or installed.
 - **States**: a section that cannot be read (no permission for its API, DSM error) shows a red pill while the others
-  render; an API the account may not use is not asked again until the configuration or the password changes. When
+  render; an API the account may not use is not asked again until the configuration or the password changes, one the
+  NAS does not list is asked again after 10 minutes. When
   the NAS does not answer, the last data stays dimmed with its age, then "Unreachable"; a refused password brings back
   the setup content with the reason; a changed pinned certificate shows the fingerprint now presented.
 - **Polling**: every `interval_seconds` (at least 60) and only while the panel is on screen (not hidden, fully
@@ -233,7 +234,7 @@ saved password); then it shows the NAS's data:
   minutes after failures. Back on screen, a cycle starts at once if one is due.
 - **Session**: a test shows its result as soon as DSM accepts the login and logs out afterwards. The API discovery is
   kept while the app runs, and asked again after a configuration change, an unreachable NAS, a lost session or an
-  error an outdated one could explain. Quitting (also when you log out of macOS or shut the Mac down) logs out of
+  error an outdated one could explain. Nothing is sent at quit to a NAS that stopped answering. Quitting (also when you log out of macOS or shut the Mac down) logs out of
   DSM, waiting 2 s at most; after a crash or a forced quit the session stays until DSM expires it.
 - **Demo**: `SOHO_MONITOR_NAS_DEMO=<folder of recorded DSM answers>` plays them back instead of the NAS (no Keychain,
   no network), e.g. the test fixtures, for screenshots.

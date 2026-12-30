@@ -136,6 +136,27 @@ private func info(_ client: DSMClient) async throws {
         #expect(transport.requests("SYNO.API.Info query").filter { $0["query"] == "SYNO.API.Auth" }.count == 2)
     }
 
+    /// 105 is a permission, not a sign of a restart: the discovery stays.
+    @Test func aRefusedPermissionKeepsIt() async {
+        let transport = nas()
+        transport.replace("SYNO.Core.System info", json: DSMFixtures.error(105))
+        await #expect(throws: DSMError.permissionDenied) {
+            try await info(client(transport, store: DSMSessionStore()))
+        }
+        #expect(transport.requests("SYNO.API.Info query").count == 1)
+    }
+
+    @Test func theRetryAfterALostSessionUsesTheNewDiscovery() async throws {
+        let transport = nas()
+        transport.replace(
+            "SYNO.API.Info query", json: DSMFixtures.info,
+            DSMFixtures.info.replacingOccurrences(of: "entry.cgi", with: "moved.cgi"))
+        transport.replace("SYNO.Core.System info", json: DSMFixtures.error(106), DSMFixtures.system)
+        try await info(client(transport, store: DSMSessionStore()))
+        #expect(
+            transport.requests("SYNO.Core.System info").map { $0.url.lastPathComponent } == ["entry.cgi", "moved.cgi"])
+    }
+
     @Test(arguments: [DSMFixtures.error(102), DSMFixtures.error(103), DSMFixtures.error(104), "404"])
     func anErrorThatAStaleDiscoveryExplainsGetsOneRediscoveryAndOneRetry(answer: String) async throws {
         let transport = nas()
@@ -214,6 +235,48 @@ private func info(_ client: DSMClient) async throws {
         await store.closeAll(within: bound, clock: ManualClock())
         await #expect(throws: DSMError.closed) { try await client(transport, store: store).login() }
         #expect(transport.requests.isEmpty)
+    }
+
+    /// The NAS stopped answering (the Mac left its network): quitting sends it nothing.
+    @Test func aNASThatStoppedAnsweringGetsNoLogout() async throws {
+        let transport = nas()
+        let store = DSMSessionStore()
+        let client = client(transport, store: store)
+        try await info(client)
+        transport.replace("SYNO.Core.System info", .failure(.unreachable("timed out")))
+        await #expect(throws: DSMError.unreachable("timed out")) { try await info(client) }
+        await store.closeAll(within: bound, clock: ManualClock())
+        #expect(transport.requests("SYNO.API.Auth logout").isEmpty)
+    }
+
+    @Test func aNASThatAnswersAgainGetsItsLogout() async throws {
+        let transport = nas()
+        let store = DSMSessionStore()
+        let client = client(transport, store: store)
+        try await client.login()
+        transport.replace(
+            "SYNO.Core.System info", .failure(.unreachable("timed out")),
+            .success(StubTransport.Reply(body: DSMFixtures.system)))
+        await #expect(throws: DSMError.unreachable("timed out")) { try await info(client) }
+        try await info(client)
+        await store.closeAll(within: bound, clock: ManualClock())
+        #expect(transport.requests("SYNO.API.Auth logout").count == 1)
+    }
+
+    /// A call in flight at quit that then loses its session: no password read, discovery or login any more.
+    @Test func aSessionLostWhileQuittingSendsNothingMore() async throws {
+        let stub = nas()
+        stub.replace("SYNO.Core.System info", json: DSMFixtures.error(119))
+        let transport = HeldTransport("info", stub)
+        let store = DSMSessionStore()
+        let client = client(transport, store: store)
+        let call = Task { try? await info(client) }
+        try await wait("the call was never sent") { transport.holding }
+        await store.closeAll(within: bound, clock: ManualClock())
+        let sent = stub.requests.count
+        transport.open()
+        await call.value
+        #expect(stub.requests.count == sent + 1)  // the held call only
     }
 
     @Test func aLogoutStillRunningIsAwaited() async throws {

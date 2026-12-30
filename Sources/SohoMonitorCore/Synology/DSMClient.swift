@@ -85,6 +85,10 @@ public actor DSMClient {
     private var loginTask: Task<Session, any Error>?
     /// Set by `close()`: no call, discovery or login is sent any more, and a login that was in flight is logged out.
     private var closed = false
+    /// Closed, or quitting started (also covers a client made while it does).
+    private var isClosed: Bool { closed || store.isQuitting }
+    /// The last request got no answer: quitting does not send one more to that NAS.
+    private var unanswered = false
     /// True while the login request is on the wire: the NAS may be opening a session.
     private var loginSent = false
     /// The logouts running, chained.
@@ -101,7 +105,6 @@ public actor DSMClient {
         self.transport = transport
         self.sessionName = sessionName
         self.store = store
-        closed = store.isQuitting
         store.register(self)
     }
 
@@ -142,6 +145,8 @@ public actor DSMClient {
     func closeAndWait() async {
         closed = true
         if loginSent, let loginTask { _ = await loginTask.result }
+        // Off the LAN, say: the logout would only hold the exit, and DSM expires the session.
+        if unanswered { session = nil }
         await logout()
     }
 
@@ -226,13 +231,14 @@ public actor DSMClient {
     // MARK: Session
 
     private func currentSession() async throws(DSMError) -> Session {
-        if closed { throw .closed }
+        if isClosed { throw .closed }
         if let session { return session }
         return try await renewSession(replacing: nil)
     }
 
     /// A new session, unless another call already replaced `stale` (compare-and-set, L35): then that one.
     private func renewSession(replacing stale: Session?) async throws(DSMError) -> Session {
+        if isClosed { throw .closed }
         if let session, session != stale { return session }
         session = nil
         let task: Task<Session, any Error>
@@ -246,7 +252,7 @@ public actor DSMClient {
         if loginTask == task { loginTask = nil }
         switch result {
         case .success(let fresh):
-            if closed { throw .closed }
+            if isClosed { throw .closed }
             return fresh
         case .failure(let error):
             throw (error as? DSMError) ?? .invalidResponse("login failed")
@@ -258,7 +264,7 @@ public actor DSMClient {
         defer { loginSent = false }
         let fresh = try await performLogin()
         session = fresh
-        if closed {
+        if isClosed {
             await logout()
             throw DSMError.closed
         }
@@ -288,7 +294,7 @@ public actor DSMClient {
         if auth.version >= 6 { fields.append(("enable_syno_token", "yes")) }
         var request = HTTPRequest(url: url(path: auth.path), fields: fields)
         request.timeout = Self.loginTimeout
-        if closed { throw .closed }
+        if isClosed { throw .closed }
         loginSent = true
         let data = try await send(request, api: "SYNO.API.Auth")
         struct LoginData: Decodable {
@@ -349,9 +355,13 @@ public actor DSMClient {
         let response: HTTPResponse
         do throws(TransportError) {
             response = try await transport.send(request)
+            unanswered = false
         } catch {
             // Gone or restarting: what it serves may differ when it is back.
-            if case .unreachable = error { store.forgetDiscovery(of: baseURL) }
+            if case .unreachable = error {
+                unanswered = true
+                store.forgetDiscovery(of: baseURL)
+            }
             switch error {
             case .unreachable(let reason): throw .unreachable(reason)
             case .tls(let failure): throw .tls(failure)

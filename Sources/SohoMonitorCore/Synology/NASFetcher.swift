@@ -30,8 +30,9 @@ public struct NASSnapshot: Sendable, Equatable {
 ///
 /// A failure ends the whole cycle (the card shows it instead of the data) when it concerns every section: no saved
 /// password, refused credentials, or no answer at all yet (unreachable, TLS refused). Once the NAS has answered, a
-/// failing call costs only its section. An API the account may not use, or that the NAS lacks, is not asked again
-/// until the configuration or the credentials change (a new fetcher): each refusal would cost a fresh login.
+/// failing call costs only its section. An API the account may not use is not asked again until the configuration or
+/// the credentials change (a new fetcher): each refusal would cost a fresh login. An API the NAS lacks is asked again
+/// after `missingRetry`: a package restarting or updating is missing for a while.
 public actor NASFetcher {
     private let config: SynologyConfig
     private let client: DSMClient
@@ -39,8 +40,8 @@ public actor NASFetcher {
     private let now: @Sendable () -> Date
 
     private var lastUpdateCheck: (at: Date, section: NASSection<NASUpdate>)?
-    /// APIs refused for good in this session, with the section's text.
-    private var refused: [String: NASRefusal] = [:]
+    /// APIs not asked for now, with the section's text; `until` nil: for good in this session.
+    private var refused: [String: (refusal: NASRefusal, until: Date?)] = [:]
     /// Set during a cycle once the NAS has answered a call.
     private var answered = false
     /// The TLS refusal behind the last failed cycle, for the fingerprint to pin; nil after a success.
@@ -63,6 +64,8 @@ public actor NASFetcher {
     static let docker = "SYNO.Docker.Container"
     /// Wait before checking for a DSM update again after a failed check: #25's floor.
     static let updateRetry: TimeInterval = 3600
+    /// Wait before asking again for an API the discovery did not list.
+    static let missingRetry: TimeInterval = 600
 
     public func fetch() async -> Result<NASSnapshot, RemoteFailure> {
         answered = false
@@ -146,7 +149,10 @@ public actor NASFetcher {
     private func section<T: Sendable & Equatable>(
         _ api: String, absentHides: Bool = false, _ work: () async throws(DSMError) -> T
     ) async throws(RemoteFailure) -> NASSection<T> {
-        if let refusal = refused[api] { return refusal.section(absentHides: absentHides) }
+        if let entry = refused[api], entry.until.map({ now() < $0 }) ?? true {
+            return entry.refusal.section(absentHides: absentHides)
+        }
+        refused[api] = nil
         do throws(DSMError) {
             let value = try await work()
             answered = true
@@ -159,13 +165,13 @@ public actor NASFetcher {
             answered = answered || Self.isAnswer(error)
             switch error {
             case .permissionDenied:
-                refused[api] = .permission(api)
+                refused[api] = (.permission(api), nil)
             case .apiUnavailable:
-                refused[api] = .missing(error.message)
+                refused[api] = (.missing(error.message), now().addingTimeInterval(Self.missingRetry))
             default:
                 break
             }
-            return refused[api]?.section(absentHides: absentHides) ?? .unavailable(error.message)
+            return refused[api]?.refusal.section(absentHides: absentHides) ?? .unavailable(error.message)
         }
     }
 
@@ -201,7 +207,7 @@ public actor NASFetcher {
     }
 }
 
-/// An API that will not answer during this session.
+/// Why an API is not asked for.
 enum NASRefusal: Sendable, Equatable {
     case permission(String)
     case missing(String)
