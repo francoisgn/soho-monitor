@@ -24,7 +24,6 @@ final class ManualClock: Clock, Sendable {
         var nextID = 0
         var sleepers: [Int: Sleeper] = [:]
         var cancelled: Set<Int> = []
-        var waiters: [CheckedContinuation<Void, Never>] = []
     }
 
     private let state = Mutex(State())
@@ -40,16 +39,13 @@ final class ManualClock: Clock, Sendable {
         }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                let (resumeNow, waiters): (Result<Void, any Error>?, [CheckedContinuation<Void, Never>]) =
-                    state.withLock { state in
-                        if state.cancelled.remove(id) != nil { return (.failure(CancellationError()), []) }
-                        if deadline <= state.now { return (.success(()), []) }
-                        state.sleepers[id] = Sleeper(deadline: deadline, continuation: continuation)
-                        defer { state.waiters = [] }
-                        return (nil, state.waiters)
-                    }
+                let resumeNow: Result<Void, any Error>? = state.withLock { state in
+                    if state.cancelled.remove(id) != nil { return .failure(CancellationError()) }
+                    if deadline <= state.now { return .success(()) }
+                    state.sleepers[id] = Sleeper(deadline: deadline, continuation: continuation)
+                    return nil
+                }
                 if let resumeNow { continuation.resume(with: resumeNow) }
-                for waiter in waiters { waiter.resume() }
             }
         } onCancel: {
             let sleeper = state.withLock { state in
@@ -74,16 +70,10 @@ final class ManualClock: Clock, Sendable {
         for continuation in due { continuation.resume() }
     }
 
-    /// Returns once at least one task sleeps on this clock.
-    func waitForSleeper() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let ready = state.withLock { state in
-                if !state.sleepers.isEmpty { return true }
-                state.waiters.append(continuation)
-                return false
-            }
-            if ready { continuation.resume() }
-        }
+    /// Returns once at least one task sleeps on this clock. A cancelled wait (the suite's time limit) ends and fails
+    /// by name: see `eventually`.
+    func waitForSleeper(sourceLocation: SourceLocation = #_sourceLocation) async {
+        await eventually("a task sleeps on the manual clock", sourceLocation: sourceLocation) { sleeperCount > 0 }
     }
 }
 
@@ -179,6 +169,18 @@ final class GatedCollector: MetricCollector {
     private func tick(_ seconds: Int = 1) async {
         clock.advance(by: .seconds(seconds))
         await clock.waitForSleeper()
+    }
+
+    @Test func aCancelledWaitForASleeperEndsAndFailsByName() async {
+        let wait = Task {
+            await withKnownIssue {
+                await ManualClock().waitForSleeper()
+            } matching: { issue in
+                issue.comments.contains("never happened: a task sleeps on the manual clock")
+            }
+        }
+        wait.cancel()
+        await wait.value
     }
 
     @Test func noConsumerMeansNoCall() async {
