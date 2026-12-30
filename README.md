@@ -201,7 +201,8 @@ A second card in the desktop panel, shown when the configuration lists Claude Co
   result is kept). Back on screen, each profile last tried at least that long ago is refreshed at once, never twice
   within the interval. One profile at a time, at background priority, 30 s timeout.
 - **Requirements**: Node.js 18.14+ and Claude Code, found in your login shell's `PATH` or in `/opt/homebrew/bin`,
-  `/usr/local/bin`, `~/.local/bin`; each profile logged in once (`CLAUDE_CONFIG_DIR=<dir> claude`, then `/login`).
+  `/usr/local/bin`, `~/.local/bin`; each profile logged in once (`CLAUDE_CONFIG_DIR=<dir> claude`, then
+  `/login`; plain `claude` for the default profile, `~/.claude`).
   Building the app needs `npm` (`scripts/bundle-app.sh` installs the helper's pinned dependency from its lockfile).
 
 | Key | Type | Default | Meaning |
@@ -209,7 +210,7 @@ A second card in the desktop panel, shown when the configuration lists Claude Co
 | `claude.refresh_minutes` | integer, 1–1440 | 5 | Minutes between two refreshes while the panel is on screen |
 | `claude.accounts` | list | none (card off) | Claude Code profiles, shown in this order |
 | `claude.accounts[].label` | string, required | — | Name in the card; unique |
-| `claude.accounts[].config_dir` | string, required | — | The profile's `CLAUDE_CONFIG_DIR` (`~` allowed); unique; a missing directory is a warning and the app does not run Claude Code for it |
+| `claude.accounts[].config_dir` | string, required | — | The profile's `CLAUDE_CONFIG_DIR` (`~` allowed), or `~/.claude` for the default profile (plain `claude`); unique; a missing directory is a warning and the app does not run Claude Code for it |
 
 ## Synology module
 

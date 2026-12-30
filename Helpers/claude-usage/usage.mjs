@@ -2,6 +2,8 @@
 //
 // Run by SohoMonitor: `node usage.mjs` with
 //   CLAUDE_CONFIG_DIR         the profile's config directory (its own login, read by Claude Code itself)
+//   SOHO_CLAUDE_DEFAULT_PROFILE=1  instead of CLAUDE_CONFIG_DIR, for the default profile (~/.claude): Claude Code
+//                             uses its login only while CLAUDE_CONFIG_DIR is unset
 //   SOHO_CLAUDE_EXECUTABLE    the installed `claude` binary, unmodified (the SDK's bundled copy is not shipped)
 // It opens an Agent SDK session whose prompt never yields, so no message is ever sent to the model (cost 0), asks
 // Claude Code for the structured data behind `/usage`, prints the server's usage rows, and closes the session.
@@ -24,7 +26,8 @@ function fail(message) {
 }
 
 const executable = process.env.SOHO_CLAUDE_EXECUTABLE;
-if (!process.env.CLAUDE_CONFIG_DIR) fail("CLAUDE_CONFIG_DIR is not set");
+const defaultProfile = process.env.SOHO_CLAUDE_DEFAULT_PROFILE === "1";
+if (!process.env.CLAUDE_CONFIG_DIR && !defaultProfile) fail("CLAUDE_CONFIG_DIR is not set");
 else if (!executable) fail("SOHO_CLAUDE_EXECUTABLE is not set");
 else {
   let release = () => {};

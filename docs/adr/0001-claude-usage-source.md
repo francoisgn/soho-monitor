@@ -90,5 +90,6 @@ directory only.
   failure degrades the card to "unavailable" for that profile with the helper's message; the last good figures stay,
   dimmed, with their age. A newer SDK is taken deliberately (bump `package.json`, `npm install`, check the card).
 - Runtime requirements: Node.js 18.14 or later and Claude Code installed, each profile logged in once with
-  `CLAUDE_CONFIG_DIR=<dir> claude`. Each refresh starts `node` and `claude` for about a second per profile.
+  `CLAUDE_CONFIG_DIR=<dir> claude` (plain `claude` for `~/.claude`, the default profile: the app then leaves the
+  variable unset). Each refresh starts `node` and `claude` for about a second per profile.
 - A profile's directory must exist: the app does not run the helper for a missing one (Claude Code would create it).

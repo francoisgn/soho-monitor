@@ -114,7 +114,11 @@ public struct ClaudeUsageProvider: ClaudeUsageFetching {
         }
         var environment = baseEnvironment.filter { Self.passedVariables.contains($0.key) }
         environment["PATH"] = tools.searchPath.joined(separator: ":")
-        environment["CLAUDE_CONFIG_DIR"] = account.configDir
+        if isDefaultProfile(account) {
+            environment["SOHO_CLAUDE_DEFAULT_PROFILE"] = "1"
+        } else {
+            environment["CLAUDE_CONFIG_DIR"] = account.configDir
+        }
         environment["SOHO_CLAUDE_EXECUTABLE"] = claude
         let (runner, helperEnvironment) = (runner, environment)
         let output: CommandOutput?
@@ -127,6 +131,13 @@ public struct ClaudeUsageProvider: ClaudeUsageFetching {
         }
         guard let output else { return .failure(.timedOut(seconds: Int(timeout.components.seconds))) }
         return ClaudeUsageParser.parse(output, fetchedAt: now())
+    }
+
+    /// `~/.claude` is Claude Code's default profile only while `CLAUDE_CONFIG_DIR` is unset: set to that same path,
+    /// Claude Code reads another `.claude.json` (inside the directory) and may not find the login of a plain `claude`.
+    private func isDefaultProfile(_ account: ClaudeAccount) -> Bool {
+        let path = URL(fileURLWithPath: account.configDir, isDirectory: true).standardizedFileURL.path
+        return path == URL(fileURLWithPath: home + "/.claude", isDirectory: true).standardizedFileURL.path
     }
 }
 
