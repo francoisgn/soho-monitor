@@ -190,11 +190,20 @@ synology:
   #   allow_self_signed: true
 
 # UniFi console (optional: without this section the UniFi card is off). Read-only (GET) client of the UniFi Network
-# local integration API, over HTTPS (port 443) only. The card shows the first site's devices and clients (counts) and
-# the Internet throughput of its gateway; the API gives neither the state nor the address of the WAN.
+# local integration API, over HTTPS (port 443) only. The card shows one site: the Internet throughput of its gateway, its
+# devices and its clients (counts); the API gives neither the state nor the address of the WAN.
 unifi:
   # Host name or IP address of the console, nothing else (no https://, no port, no path).
   host: console.example.lan
+  # Site to show: its name as the console displays it, or its id (default: the first site the console lists). When it
+  # does not exist, the card says so and lists the available ones.
+  # site: Main Office
+  # Parts of the card, each with its own API calls (default: all three). Remove one to stop its calls:
+  #   wan      "Internet": download and upload rates of the gateway (device list, gateway statistics)
+  #   devices  state, uptime and firmware updates, devices waiting for adoption (device list, pending devices, up to 4
+  #            device statistics per refresh)
+  #   clients  number of connected clients, wired, wireless and VPN (client list)
+  sections: [wan, devices, clients]
   # Name of the Keychain item that holds the API key: service "soho-monitor", account = this name (default "unifi").
   # Create an API key in UniFi (https://developer.ui.com/network), then save it from a shell (the command asks for it;
   # nothing is echoed) and click "Check Again" on the card:

@@ -169,7 +169,7 @@ def functional(dark):
     s.note(40, 66, "solid = the app, dashed = yours or outside it")
 
     you = s.box(40, 116, 230, 96, "You\nset it up once", fill="blue", ellipse=True)
-    cfg = s.box(350, 116, 240, 96, "config.yaml\ncategories, accounts,\nNAS address", fill="gray", dashed=True)
+    cfg = s.box(350, 116, 240, 96, "config.yaml\ncategories, accounts,\nNAS and UniFi hosts", fill="gray", dashed=True)
     s.arrow([(270, 164), (350, 164)], start=you, end=cfg)
 
     valid = s.box(350, 280, 240, 84, "Is the file valid?\nchecked every 2 s", fill="yellow")
@@ -190,24 +190,25 @@ def functional(dark):
         ("CPU and memory\nread from macOS\nonce a second", "teal", False),
         ("Claude plan usage\nvia Claude Code,\nno prompt sent", "claude", True),
         ("Synology NAS\ncertificate checked,\nKeychain password", "violet", True),
+        ("UniFi network\ncertificate checked,\nKeychain API key", "violet", True),
     )
     boxes = []
     s.arrow([(470, 516), (470, 570), (137, 570), (137, 612)], start=seen)
     for i, (label, fill, outside) in enumerate(sources):
         x = 40 + i * 225
         boxes.append(s.box(x, 612, 195, 104, label, fill=fill, size=18, dashed=outside))
-    for i in (1, 2):
+    for i in (1, 2, 3):
         s.arrow([(137 + i * 225, 570), (137 + i * 225, 612)], end=boxes[i])
-    s.arrow([(470, 570), (812, 570), (812, 612)], end=boxes[3])
+    s.arrow([(470, 570), (1037, 570), (1037, 612)], end=boxes[4])
     s.text(482, 530, "yes: measure and ask", size=18)
 
     menu = s.box(40, 790, 195, 110, "Menu bar\nfree disk space,\npanel, rescan", fill="green", size=18)
     panel = s.box(
-        265, 790, 645, 110, "Desktop panel\none glass card per source\na failed reading says why on its card", fill="green"
+        265, 790, 870, 110, "Desktop panel\none glass card per source\na failed reading says why on its card", fill="green"
     )
     s.arrow([(110, 716), (110, 790)], start=boxes[0], end=menu)
     s.arrow([(190, 716), (300, 790)], start=boxes[0], end=panel)
-    for i in (1, 2, 3):
+    for i in (1, 2, 3, 4):
         s.arrow([(137 + i * 225, 716), (137 + i * 225, 790)], start=boxes[i], end=panel)
 
     look = s.box(350, 962, 240, 96, "You\nglance, hover, click", fill="blue", ellipse=True)
@@ -232,8 +233,8 @@ def architecture(dark):
     folders = (
         ("Config/", "reads the YAML with Yams"),
         ("Disk/  System/", "scans and live samples"),
-        ("Secrets/", "the NAS password"),
-        ("Synology/  Network/", "read-only DSM client"),
+        ("Secrets/", "NAS password, UniFi key"),
+        ("Synology/ UniFi/ Network/", "read-only clients"),
         ("Claude/", "one refresh per profile"),
     )
     rows = [444 + i * 58 for i in range(5)]
@@ -255,12 +256,13 @@ def architecture(dark):
     s.arrow([(84, 845), (62, 845), (62, 218), (84, 218)], start=ci, end=bundle)
 
     outside = (
-        (322, "Your files\nconfig.yaml, scan cache", "gray", True),
-        (428, "macOS\ndu, diskutil, simctl,\nkernel counters", "gray", False),
-        (534, "macOS Keychain", "violet", True),
-        (640, "Synology NAS\nDSM Web API, HTTPS", "violet", False),
+        (270, "Your files\nconfig.yaml, scan cache", "gray", True),
+        (372, "macOS\ndu, diskutil, simctl,\nkernel counters", "gray", False),
+        (474, "macOS Keychain", "violet", True),
+        (576, "Synology NAS\nDSM Web API, HTTPS", "violet", False),
+        (678, "UniFi console\nlocal API, HTTPS", "violet", False),
     )
-    for (y, label, fill, both), row in zip(outside, rows):
+    for (y, label, fill, both), row in zip(outside, (*rows[:4], rows[3])):
         t = s.box(690, y, 230, 86, label, fill=fill, size=18, dashed=True)
         s.arrow([(590, row + 20), (690, y + 43)], both=both, start=core, end=t)
     claude = s.box(690, 792, 230, 106, "Claude Code, installed\nasks claude.ai for\nthe plan usage", fill="claude", size=18, dashed=True)

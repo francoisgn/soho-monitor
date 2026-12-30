@@ -7,6 +7,9 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 
 ### Changed
 
+- NAS and UniFi cards (#34): figures that missed a refresh while the panel was hidden are dimmed until the next answer,
+  and cleared past 15 minutes, instead of showing as current; a network that comes and goes gets one immediate
+  attempt per interval at most; another network without a cut in between (Wi-Fi, VPN) shortens the wait after failures.
 - NAS (#68, #174): a credential test shows its result without waiting for the DSM logout; the API discovery is kept
   while the app runs; quitting logs out of the open DSM session, best effort: 2 s at most, nothing to a NAS that stopped answering (DSM
   then expires the session).
@@ -17,6 +20,9 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 
 ### Added
 
+- UniFi card, composition (#34): `unifi.site` (name or id; an unknown one is reported with the available sites) and
+  `unifi.sections` (`wan`, `devices`, `clients`; a section left out sends no request). A device list that cannot be
+  read no longer hides the clients; a refresh that reads nothing counts as a failure and is spaced out.
 - UniFi card, clients section (#32): connected clients in total, wired, wireless and VPN, with the history of the
   total; counts only, no client name or address is decoded, kept or shown. One more call per refresh for up to 200 clients.
 - UniFi card, devices section (#31): counts and list of adopted and pending devices, problems first, uptime and

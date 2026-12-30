@@ -36,63 +36,32 @@ struct UniFiCardContent: View {
             squareHandle: true
         ) {
             MetricHeader(
-                symbol: "wifi.router", title: "UniFi", subtitle: config.host, figure: hasData ? "" : "—",
+                symbol: "wifi.router", title: "UniFi", subtitle: config.host, figure: state.data == nil ? "—" : "",
                 tint: CardColor.unifi, compact: true)
+            if let data = state.data {
+                sections(data.value).dimmed(since: data.oldSince, now: now)
+            }
             switch state {
-            case .ok(let snapshot, _):
-                sections(snapshot)
-            case .stale(let snapshot, let since, let reason):
-                sections(snapshot).opacity(0.5)
-                StatusLine(
-                    text: "Data from \(RelativeAge.string(from: since, now: now)): \(reason)", level: .warning)
-                fingerprint
-            case .loading:
-                StatusLine(text: "Connecting to \(config.host)…", level: .normal)
-            case .unreachable(let since, let reason):
-                StatusLine(
-                    text: "Unreachable: \(reason) (first failure \(RelativeAge.string(from: since, now: now)))",
-                    level: .warning)
-            case .failed(let message):
-                // The fingerprint is in the row below (with its copy button), not twice.
-                let text = if case .certificateMismatch = tlsFailure { "Pinned certificate changed" } else { message }
-                StatusLine(text: text.capitalizedFirst, level: .critical)
-                fingerprint
             case .authFailed(let message):
                 keyLine("Check the API key: \(message)", level: .critical)
             case .needsSetup:
                 keyLine(
                     "Needs setup: no API key in the Keychain (item \"\(config.keychainItem)\", see config/example.yaml)",
                     level: .normal)
+            default:
+                RemoteStatusLines(
+                    state: state, host: config.host, tlsFailure: tlsFailure,
+                    pinAdvice: "Check that it is your console's certificate before putting it in unifi.tls.pin_sha256.",
+                    now: now)
             }
-            if let warning = TLSWarning.text(policy: config.tls, trust: trust) {
-                Label(warning, systemImage: "exclamationmark.shield")
-                    .font(CardFont.caption)
-                    .foregroundStyle(CardColor.warning)
-                    .lineLimit(2)
-            }
-        }
-    }
-
-    private var hasData: Bool {
-        switch state {
-        case .ok, .stale: true
-        default: false
+            TLSWarningLabel(policy: config.tls, trust: trust)
         }
     }
 
     @ViewBuilder private func sections(_ snapshot: UniFiSnapshot) -> some View {
-        InternetSection(section: snapshot.internet)
-        if let devices = snapshot.devices { DevicesSection(devices: devices) }
-        ClientsSection(section: snapshot.clients)
-    }
-
-    /// A refused certificate: what the console presented, to check before pinning it.
-    @ViewBuilder private var fingerprint: some View {
-        if let presented = tlsFailure?.presented {
-            FingerprintRow(
-                fingerprint: presented,
-                advice: "Check that it is your console's certificate before putting it in unifi.tls.pin_sha256.")
-        }
+        SectionBlock(title: "Internet", section: snapshot.internet) { InternetSection(internet: $0) }
+        SectionBlock(title: "Devices", section: snapshot.devices) { DevicesSection(devices: $0) }
+        SectionBlock(title: "Clients", section: snapshot.clients) { ClientsSection(clients: $0) }
     }
 
     /// Polling is stopped until the key changes: the button reads it again.
@@ -107,34 +76,50 @@ struct UniFiCardContent: View {
     }
 }
 
-/// The Internet access: one pill and one history line per direction. Hidden when the site has no gateway.
-private struct InternetSection: View {
-    var section: RemoteSection<UniFiInternet>
+/// A section's title, then its content or why it is missing; nothing when it is off or does not exist.
+private struct SectionBlock<Value: Sendable & Equatable, Content: View>: View {
+    var title: String
+    var section: RemoteSection<Value>
+    @ViewBuilder var content: (Value) -> Content
 
     var body: some View {
         switch section {
         case .off, .absent:
             EmptyView()
         case .unavailable(let reason):
-            title
-            StatusLine(text: reason.capitalizedFirst, level: .critical)
-        case .value(let internet):
-            title
-            if let pill = internet.gatewayPill {
-                InfoPill(pill, accent: CardColor.unifi).padding(.top, 1)
-            } else if internet.download == nil, internet.upload == nil {
-                StatusLine(text: "The gateway reports no throughput", level: .normal)
-            } else {
-                HStack(alignment: .top, spacing: 14) {
-                    if let download = internet.download { ThroughputColumn(throughput: download, direction: .download) }
-                    if let upload = internet.upload { ThroughputColumn(throughput: upload, direction: .upload) }
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                heading
+                StatusLine(text: reason.capitalizedFirst, level: .critical)
+            }
+        case .value(let value):
+            VStack(alignment: .leading, spacing: 4) {
+                heading
+                content(value)
             }
         }
     }
 
-    private var title: some View {
-        Text("Internet").font(CardFont.label).foregroundStyle(.secondary)
+    private var heading: some View {
+        Text(title).font(CardFont.label).foregroundStyle(.secondary)
+    }
+}
+
+/// The Internet access: one pill and one history line per direction.
+private struct InternetSection: View {
+    var internet: UniFiInternet
+
+    var body: some View {
+        if let pill = internet.gatewayPill {
+            InfoPill(pill, accent: CardColor.unifi).padding(.vertical, PillRow.textClearance)
+        } else if internet.download == nil, internet.upload == nil {
+            StatusLine(text: "The gateway reports no throughput", level: .normal)
+        } else {
+            HStack(alignment: .top, spacing: 14) {
+                if let download = internet.download { ThroughputColumn(throughput: download, direction: .download) }
+                if let upload = internet.upload { ThroughputColumn(throughput: upload, direction: .upload) }
+            }
+            .padding(.top, PillRow.textClearance)
+        }
     }
 }
 
@@ -158,20 +143,17 @@ private struct DevicesSection: View {
     var devices: UniFiDevices
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Devices").font(CardFont.label).foregroundStyle(.secondary)
-            if devices.isEmpty {
-                StatusLine(text: "No devices", level: .normal)
-            } else {
-                PillRow(pills: devices.pills.map { InfoPill($0, accent: CardColor.unifi) })
-                    .padding(.vertical, PillRow.textClearance)
-                ForEach(Array(devices.visibleRows.enumerated()), id: \.offset) { _, row in
-                    DeviceLine(row: row)
-                }
+        if devices.isEmpty {
+            StatusLine(text: "No devices", level: .normal)
+        } else {
+            PillRow(pills: devices.pills.map { InfoPill($0, accent: CardColor.unifi) })
+                .padding(.vertical, PillRow.textClearance)
+            ForEach(Array(devices.visibleRows.enumerated()), id: \.offset) { _, row in
+                DeviceLine(row: row)
             }
-            ForEach(notes, id: \.self) { note in
-                Text(note).font(CardFont.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
+        }
+        ForEach(notes, id: \.self) { note in
+            Text(note).font(CardFont.caption).foregroundStyle(.secondary).lineLimit(2)
         }
     }
 
@@ -211,32 +193,17 @@ private struct DeviceLine: View {
 
 /// The connected clients: counts and the history of their total, never who they are.
 private struct ClientsSection: View {
-    var section: RemoteSection<UniFiClients>
+    var clients: UniFiClients
 
     var body: some View {
-        switch section {
-        case .off, .absent:
-            EmptyView()
-        case .unavailable(let reason):
-            title
-            StatusLine(text: reason.capitalizedFirst, level: .critical)
-        case .value(let clients):
-            VStack(alignment: .leading, spacing: 4) {
-                title
-                PillRow(pills: clients.pills.map { InfoPill($0, accent: CardColor.unifi) })
-                    .padding(.vertical, PillRow.textClearance)
-                Sparkline(
-                    values: clients.history, domain: .fromZero, capacity: UniFiFetcher.defaultHistoryCapacity,
-                    tint: CardColor.unifi, height: 22)
-                if let note = clients.note {
-                    Text(note).font(CardFont.caption).foregroundStyle(.secondary).lineLimit(2)
-                }
-            }
+        PillRow(pills: clients.pills.map { InfoPill($0, accent: CardColor.unifi) })
+            .padding(.vertical, PillRow.textClearance)
+        Sparkline(
+            values: clients.history, domain: .fromZero, capacity: UniFiFetcher.defaultHistoryCapacity,
+            tint: CardColor.unifi, height: 22)
+        if let note = clients.note {
+            Text(note).font(CardFont.caption).foregroundStyle(.secondary).lineLimit(2)
         }
-    }
-
-    private var title: some View {
-        Text("Clients").font(CardFont.label).foregroundStyle(.secondary)
     }
 }
 
@@ -282,13 +249,15 @@ private enum UniFiPreview {
             UniFiInternet(
                 gatewayState: "ONLINE", download: throughput(48_000_000, 30_000_000),
                 upload: throughput(6_000_000, 3_000_000, phase: 40))),
-        devices: devices, clients: .value(clients(wired: 3, wireless: 5)), trust: .trusted)
+        devices: .value(devices), clients: .value(clients(wired: 3, wireless: 5)), trust: .trusted)
     static let offline = UniFiSnapshot(
         internet: .value(UniFiInternet(gatewayState: "OFFLINE", download: nil, upload: nil)), trust: .trusted)
     static let silent = UniFiSnapshot(
         internet: .value(UniFiInternet(gatewayState: "ONLINE", download: nil, upload: nil)), trust: .trusted)
     static let refused = UniFiSnapshot(
-        internet: .unavailable(UniFiError.authFailed(status: 403).message), trust: .trusted)
+        internet: .unavailable(UniFiError.authFailed(status: 403).message),
+        devices: .unavailable(UniFiError.authFailed(status: 403).message),
+        clients: .value(clients(wired: 3, wireless: 5)), trust: .trusted)
 
     static func card(_ state: RemoteState<UniFiSnapshot>, tlsFailure: TLSFailure? = nil) -> some View {
         UniFiCardContent(config: config, state: state, tlsFailure: tlsFailure, trust: .trusted, now: .now)
@@ -306,19 +275,21 @@ private enum UniFiPreview {
             .ok(
                 UniFiSnapshot(clients: .value(UniFiPreview.clients(wired: 700, wireless: 1300, total: 2400))), at: .now)
         )
-        UniFiPreview.card(.ok(UniFiSnapshot(internet: .absent, devices: UniFiPreview.many), at: .now))
-        UniFiPreview.card(.ok(UniFiSnapshot(devices: UniFiDevices(adopted: [], total: 0)), at: .now))
+        UniFiPreview.card(.ok(UniFiSnapshot(internet: .absent, devices: .value(UniFiPreview.many)), at: .now))
+        UniFiPreview.card(.ok(UniFiSnapshot(devices: .value(UniFiDevices(adopted: [], total: 0))), at: .now))
     }
     .padding()
 }
 #Preview("UniFi · states") {
     VStack(spacing: 0) {
         UniFiPreview.card(.loading)
+        UniFiPreview.card(.refreshing(UniFiPreview.online, since: .now.addingTimeInterval(-300)))
         UniFiPreview.card(.stale(UniFiPreview.online, since: .now.addingTimeInterval(-300), reason: "timed out"))
         UniFiPreview.card(.unreachable(since: .now.addingTimeInterval(-120), reason: "no network"))
         UniFiPreview.card(
             .failed(TLSFailure.certificateMismatch(presented: UniFiPreview.presented).message),
             tlsFailure: .certificateMismatch(presented: UniFiPreview.presented))
+        UniFiPreview.card(.failed(UniFiError.siteNotFound("Office", available: ["Main Site", "Cabin"]).message))
         UniFiPreview.card(.authFailed(UniFiError.authFailed(status: 401).message))
         UniFiPreview.card(.needsSetup)
     }

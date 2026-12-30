@@ -63,12 +63,7 @@ struct SynologyCardContent: View {
                 Button(credentials == .saved ? "Change…" : "Set Up…", action: onSetUp)
                     .controlSize(.small)
             }
-            if let warning = TLSWarning.text(policy: config.tls, trust: trust) {
-                Label(warning, systemImage: "exclamationmark.shield")
-                    .font(CardFont.caption)
-                    .foregroundStyle(CardColor.warning)
-                    .lineLimit(2)
-            }
+            TLSWarningLabel(policy: config.tls, trust: trust)
         }
     }
 

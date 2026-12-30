@@ -118,7 +118,7 @@ import Testing
             return
         }
         #expect(reason.contains("\(status)"))
-        #expect(snapshot.devices != nil)
+        #expect(snapshot.devices.value != nil)
     }
 
     @Test func aRefusedKeyOrAGoneConsoleEndsTheCycle() async throws {

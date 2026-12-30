@@ -7,4 +7,14 @@ public enum RemoteSection<Value: Sendable & Equatable>: Sendable, Equatable {
     case value(Value)
     /// Why it is missing ("no permission for SYNO.Storage.CGI.Storage"); the other sections still show.
     case unavailable(String)
+
+    public var value: Value? {
+        if case .value(let value) = self { return value }
+        return nil
+    }
+
+    public var unavailableReason: String? {
+        if case .unavailable(let reason) = self { return reason }
+        return nil
+    }
 }

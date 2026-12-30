@@ -50,7 +50,7 @@ import Testing
     }
 
     private func devices(_ fetcher: UniFiFetcher) async throws -> UniFiDevices {
-        try #require(try await fetcher.fetch().get().devices)
+        try #require(try await fetcher.fetch().get().devices.value)
     }
 
     private var statisticsCalls: [String] {
