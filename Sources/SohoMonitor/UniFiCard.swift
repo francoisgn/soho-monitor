@@ -2,7 +2,7 @@ import SohoMonitorCore
 import SwiftUI
 
 /// The UniFi card: header with the console's host, then one block per section of the snapshot (Internet access,
-/// devices), or the reason why there is no data.
+/// devices, clients), or the reason why there is no data.
 struct UniFiCard: View {
     let model: UniFiModel
 
@@ -83,6 +83,7 @@ struct UniFiCardContent: View {
     @ViewBuilder private func sections(_ snapshot: UniFiSnapshot) -> some View {
         InternetSection(section: snapshot.internet)
         if let devices = snapshot.devices { DevicesSection(devices: devices) }
+        ClientsSection(section: snapshot.clients)
     }
 
     /// A refused certificate: what the console presented, to check before pinning it.
@@ -208,6 +209,37 @@ private struct DeviceLine: View {
     }
 }
 
+/// The connected clients: counts and the history of their total, never who they are.
+private struct ClientsSection: View {
+    var section: RemoteSection<UniFiClients>
+
+    var body: some View {
+        switch section {
+        case .off, .absent:
+            EmptyView()
+        case .unavailable(let reason):
+            title
+            StatusLine(text: reason.capitalizedFirst, level: .critical)
+        case .value(let clients):
+            VStack(alignment: .leading, spacing: 4) {
+                title
+                PillRow(pills: clients.pills.map { InfoPill($0, accent: CardColor.unifi) })
+                    .padding(.vertical, PillRow.textClearance)
+                Sparkline(
+                    values: clients.history, domain: .fromZero, capacity: UniFiFetcher.defaultHistoryCapacity,
+                    tint: CardColor.unifi, height: 22)
+                if let note = clients.note {
+                    Text(note).font(CardFont.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+        }
+    }
+
+    private var title: some View {
+        Text("Clients").font(CardFont.label).foregroundStyle(.secondary)
+    }
+}
+
 // MARK: - Previews (made-up values: never a real console's)
 
 @MainActor
@@ -238,12 +270,19 @@ private enum UniFiPreview {
         }, total: 40, pendingNotice: "Pending adoption: no permission (HTTP 403)",
         uptimeNotice: "Uptime: no permission (HTTP 403)")
 
+    static func clients(wired: Int, wireless: Int, total: Int? = nil) -> UniFiClients {
+        let types = Array(repeating: "WIRED", count: wired) + Array(repeating: "WIRELESS", count: wireless)
+        var clients = UniFiClients(types: types, total: total ?? types.count)
+        clients.history = (0..<90).map { Double(clients.total) + (2 * sin(Double($0) / 7)).rounded() }
+        return clients
+    }
+
     static let online = UniFiSnapshot(
         internet: .value(
             UniFiInternet(
                 gatewayState: "ONLINE", download: throughput(48_000_000, 30_000_000),
                 upload: throughput(6_000_000, 3_000_000, phase: 40))),
-        devices: devices, trust: .trusted)
+        devices: devices, clients: .value(clients(wired: 3, wireless: 5)), trust: .trusted)
     static let offline = UniFiSnapshot(
         internet: .value(UniFiInternet(gatewayState: "OFFLINE", download: nil, upload: nil)), trust: .trusted)
     static let silent = UniFiSnapshot(
@@ -263,6 +302,10 @@ private enum UniFiPreview {
         UniFiPreview.card(.ok(UniFiPreview.offline, at: .now))
         UniFiPreview.card(.ok(UniFiPreview.silent, at: .now))
         UniFiPreview.card(.ok(UniFiPreview.refused, at: .now))
+        UniFiPreview.card(
+            .ok(
+                UniFiSnapshot(clients: .value(UniFiPreview.clients(wired: 700, wireless: 1300, total: 2400))), at: .now)
+        )
         UniFiPreview.card(.ok(UniFiSnapshot(internet: .absent, devices: UniFiPreview.many), at: .now))
         UniFiPreview.card(.ok(UniFiSnapshot(devices: UniFiDevices(adopted: [], total: 0)), at: .now))
     }

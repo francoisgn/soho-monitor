@@ -190,8 +190,8 @@ synology:
   #   allow_self_signed: true
 
 # UniFi console (optional: without this section the UniFi card is off). Read-only (GET) client of the UniFi Network
-# local integration API, over HTTPS (port 443) only. The card shows the first site's devices and the Internet
-# throughput of its gateway; the API gives neither the state nor the address of the WAN.
+# local integration API, over HTTPS (port 443) only. The card shows the first site's devices and clients (counts) and
+# the Internet throughput of its gateway; the API gives neither the state nor the address of the WAN.
 unifi:
   # Host name or IP address of the console, nothing else (no https://, no port, no path).
   host: console.example.lan
