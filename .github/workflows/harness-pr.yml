@@ -11,13 +11,13 @@ name: Harness PR
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review, labeled, unlabeled, closed]   # labels: security label of the gate; closed: the gate records a merge made without it
-  # Merge gate: a verdict or a `/merge-override` on a PR re-runs the gate, and so does the end of a CI run
-  # (default-branch copy only). The gate checks out `main`, never the PR's code, and the comment text is read as data
-  # by merge-gate.py.
+  # Merge gate: a verdict or a `/merge-override` on a PR re-runs the gate, and so does the end of a CI or
+  # CodeQL run (default-branch copy only). The gate checks out `main`, never the PR's code, and the comment text is
+  # read as data by merge-gate.py.
   issue_comment:   # zizmor: ignore[dangerous-triggers] no PR code is checked out or run (see above)
     types: [created, edited, deleted]
   workflow_run:   # zizmor: ignore[dangerous-triggers] no PR code is checked out or run (see above)
-    workflows: ["CI"]
+    workflows: ["CI", "CodeQL"]
     types: [completed]
 
 permissions: {}

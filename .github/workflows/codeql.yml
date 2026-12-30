@@ -1,0 +1,72 @@
+name: CodeQL
+
+# Replaces the code scanning default setup (issue #169): its macOS job could not be re-run once expired, and its end
+# did not recompute the merge gate. Same languages and query suite (no `queries:` input: the "default" suite).
+# The default setup must stay off, GitHub rejects this workflow's uploads while it is on.
+# Sources:
+# - build modes (Swift: autobuild or manual, `none` for interpreted languages):
+#   https://docs.github.com/en/code-security/reference/code-scanning/codeql/build-options-for-compiled-languages
+#   https://github.com/github/codeql-action/blob/v4.39.7/README.md
+# - `swift build` supported for Swift (macOS), one architecture recommended: the build-options page above
+on:
+  push:
+    branches: [main]
+  pull_request:   # no base filter, as ci.yml: a retarget to main starts no run, the analysis must already exist
+    # ready_for_review: the Swift job, skipped on a draft, starts on "Ready" (and see ci.yml for harness-sync PRs)
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: "23 4 * * 1"   # weekly, Monday: new queries over unchanged code
+
+permissions: {}
+
+concurrency:   # only a superseded PR run is cancelled; draft state in the key, as in ci.yml
+  group: codeql-${{ github.event_name }}-${{ github.ref }}-${{ github.event.pull_request.draft || false }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write   # upload of the results
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  swift:
+    # macOS only on a ready PR, on main and weekly. Not filtered on documentation-only changes, unlike ci.yml's
+    # build: every ready PR gets one result per language (operator decision on #169).
+    name: Analyze (swift)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: macos-26
+    timeout-minutes: 30   # about twice the default setup's job (15 minutes)
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: swift
+          build-mode: manual
+      - name: Build (what CodeQL traces)
+        run: swift build --arch arm64
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:swift"
