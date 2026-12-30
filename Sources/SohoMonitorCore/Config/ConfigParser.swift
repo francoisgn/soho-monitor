@@ -88,7 +88,8 @@ struct Reader {
             error(root, "config", "expected a mapping at the top level")
             return .empty
         }
-        let top = entries(mapping, at: "", known: ["disk", "claude", "synology", "unifi"])
+        let top = entries(mapping, at: "", known: ["disk", "system", "claude", "synology", "unifi"])
+        let system = top["system"].map { readSystem($0) } ?? SystemConfig()
         let claude = top["claude"].map { readClaude($0) } ?? .disabled
         let synology = top["synology"].flatMap { readSynology($0) }
         let unifi = top["unifi"].flatMap { readUniFi($0) }
@@ -96,7 +97,8 @@ struct Reader {
             error(root, "disk", "required section is missing")
             return .empty
         }
-        return AppConfig(disk: readDisk(disk), claude: claude, synology: synology, unifi: unifi)
+        return AppConfig(
+            disk: readDisk(disk), system: system, claude: claude, synology: synology, unifi: unifi)
     }
 
     mutating func readDisk(_ node: Node) -> DiskConfig {

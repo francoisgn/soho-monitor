@@ -3,6 +3,8 @@ import Foundation
 /// The whole configuration file (`~/.config/soho-monitor/config.yaml`). Modules add their section here.
 public struct AppConfig: Sendable, Equatable {
     public var disk: DiskConfig
+    /// `system:` section; every key has a default.
+    public var system: SystemConfig
     /// `claude:` section; without it the Claude card is off.
     public var claude: ClaudeConfig
     /// `synology:` section; nil when absent (the NAS card is off).
@@ -11,10 +13,11 @@ public struct AppConfig: Sendable, Equatable {
     public var unifi: UniFiConfig?
 
     public init(
-        disk: DiskConfig, claude: ClaudeConfig = .disabled, synology: SynologyConfig? = nil,
-        unifi: UniFiConfig? = nil
+        disk: DiskConfig, system: SystemConfig = SystemConfig(), claude: ClaudeConfig = .disabled,
+        synology: SynologyConfig? = nil, unifi: UniFiConfig? = nil
     ) {
         self.disk = disk
+        self.system = system
         self.claude = claude
         self.synology = synology
         self.unifi = unifi

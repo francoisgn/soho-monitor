@@ -1,7 +1,7 @@
 import SohoMonitorCore
 import SwiftUI
 
-/// The cards of the desktop panel, stacked from the top: CPU and memory, disk, then the cards of the enabled modules.
+/// The cards of the desktop panel, stacked from the top: CPU and memory, network, disk, then the cards of the enabled modules.
 struct PanelStack: View {
     let model: AppModel
     let system: SystemModel
@@ -12,6 +12,8 @@ struct PanelStack: View {
         // Each card keeps its shadow margin around its glass: overlap those margins.
         VStack(spacing: -PanelMetrics.shadowMargin) {
             SystemCards(model: system)
+                .frame(width: PanelMetrics.outerWidth)
+            NetworkCard(card: system.networkCard)
                 .frame(width: PanelMetrics.outerWidth)
             DiskCard(model: model)
             if model.claude.isEnabled {
