@@ -20,7 +20,8 @@ public struct FullDiskAccessHint: Sendable, Equatable {
     /// before the access counts.
     public private(set) var recheckAtLaunch: Bool
     /// The pane was opened in this session and no scan has followed the return yet.
-    private var awaitingReturn = false
+    private(set) var awaitsRecheck = false
+    /// System Settings was left since it was last in front: the scan for this return is asked for.
     private var returned = false
 
     public init(dismissed: Bool = false, recheckAtLaunch: Bool = false) {
@@ -34,13 +35,17 @@ public struct FullDiskAccessHint: Sendable, Equatable {
 
     public mutating func settingsOpened() {
         recheckAtLaunch = true
-        awaitingReturn = true
+        awaitsRecheck = true
         returned = false
     }
 
-    /// System Settings is no longer in front. True: scan again (now, or after the scan in flight).
+    /// System Settings is in front again: the next return counts as a new one.
+    public mutating func settingsEntered() { returned = false }
+
+    /// System Settings is no longer in front. True: scan again (now, or after the scan in flight). True once per
+    /// return: switching to another app, then quitting System Settings, reports it twice.
     public mutating func settingsLeft() -> Bool {
-        guard awaitingReturn else { return false }
+        guard awaitsRecheck, !returned else { return false }
         returned = true
         return true
     }
@@ -56,10 +61,19 @@ public struct FullDiskAccessHint: Sendable, Equatable {
     public mutating func scanCompleted(refused: Bool, anotherPending: Bool) {
         if !refused {
             self = FullDiskAccessHint()
-        } else if returned, !anotherPending {
-            awaitingReturn = false
-            returned = false
+        } else {
+            endWait(anotherPending: anotherPending)
         }
+    }
+
+    /// A scan failed, or another process was scanning. The wait ends too, or each later visit to System Settings
+    /// would start a full scan; the schedule and the next launch still scan again.
+    public mutating func scanNotCompleted(anotherPending: Bool) { endWait(anotherPending: anotherPending) }
+
+    private mutating func endWait(anotherPending: Bool) {
+        guard returned, !anotherPending else { return }
+        awaitsRecheck = false
+        returned = false
     }
 }
 

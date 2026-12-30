@@ -237,10 +237,12 @@ final class AppModel {
             if let saved { lastScanError = saved }
         case .failed(let message):
             lastScanError = message
+            fullDiskAccess.scanNotCompleted(anotherPending: rescanPending)
         case .alreadyRunning:
             // Another process (`SohoMonitor --scan`) holds the lock. Its result is adopted from the shared cache by
             // the next automatic scan (`scanIfDue`), one interval (or the slow off-screen cadence) from now.
             lastScanError = "another scan is running (SohoMonitor --scan); its result will be picked up"
+            fullDiskAccess.scanNotCompleted(anotherPending: rescanPending)
         }
         if rescanPending {
             rescanPending = false

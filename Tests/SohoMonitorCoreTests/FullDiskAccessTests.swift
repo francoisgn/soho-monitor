@@ -52,15 +52,59 @@ import Testing
     }
 
     @Test func aScanStartedBeforeTheReturnDoesNotCountAsTheRecheck() {
-        // Left during a scan: that scan may have measured before the grant, another one follows it. The password
-        // dialog of System Settings can also report a first, early return.
+        // Left during a scan: that scan may have measured before the grant, another one follows it and is the recheck.
         var hint = FullDiskAccessHint()
         hint.settingsOpened()
-        let rescan6 = hint.settingsLeft()
-        #expect(rescan6)
+        let left = hint.settingsLeft()
+        #expect(left)
         hint.scanCompleted(refused: true, anotherPending: true)
-        let rescan7 = hint.settingsLeft()
-        #expect(rescan7)
+        #expect(hint.awaitsRecheck)
+        hint.scanCompleted(refused: true, anotherPending: false)
+        #expect(!hint.awaitsRecheck)
+    }
+
+    @Test func oneReturnAsksForOneScan() {
+        // Switching to another app, then quitting System Settings during the scan, is still the same return.
+        var hint = FullDiskAccessHint()
+        hint.settingsOpened()
+        let left = hint.settingsLeft()
+        let quit = hint.settingsLeft()
+        #expect(left)
+        #expect(!quit)
+    }
+
+    @Test func goingBackToSettingsMakesTheNextReturnCount() {
+        // The password dialog, or a detour by another app, can report a first return before the access is given.
+        var hint = FullDiskAccessHint()
+        hint.settingsOpened()
+        _ = hint.settingsLeft()
+        hint.settingsEntered()
+        hint.scanCompleted(refused: true, anotherPending: false)
+        let left = hint.settingsLeft()
+        #expect(left)
+    }
+
+    @Test func aRecheckThatDoesNotCompleteEndsTheWait() {
+        // Failed, or another process was scanning: later visits to System Settings must not each start a scan.
+        var hint = FullDiskAccessHint()
+        hint.settingsOpened()
+        _ = hint.settingsLeft()
+        hint.scanNotCompleted(anotherPending: false)
+        hint.settingsEntered()
+        let left = hint.settingsLeft()
+        #expect(!left)
+        #expect(hint.recheckAtLaunch)
+        #expect(hint.isShown(refused: true))
+    }
+
+    @Test func anIncompleteScanBeforeTheRecheckKeepsTheWait() {
+        var hint = FullDiskAccessHint()
+        hint.settingsOpened()
+        hint.scanNotCompleted(anotherPending: false)  // ended while System Settings was in front
+        #expect(hint.awaitsRecheck)
+        _ = hint.settingsLeft()
+        hint.scanNotCompleted(anotherPending: true)  // the recheck comes next
+        #expect(hint.awaitsRecheck)
     }
 
     @Test func theRelaunchAskedByMacOSRechecksOnce() {

@@ -44,19 +44,25 @@ final class FullDiskAccessModel {
         hint.scanCompleted(refused: refused, anotherPending: anotherPending)
     }
 
+    func scanNotCompleted(anotherPending: Bool) {
+        hint.scanNotCompleted(anotherPending: anotherPending)
+    }
+
     /// The app is an accessory whose panel never activates it, so it gets no `didBecomeActive` when the user comes
     /// back: the return is System Settings leaving the front, or quitting.
     private func observeSettings() {
         guard observers.isEmpty else { return }
         let names = [
-            NSWorkspace.didDeactivateApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
+            NSWorkspace.didActivateApplicationNotification, NSWorkspace.didDeactivateApplicationNotification,
+            NSWorkspace.didTerminateApplicationNotification,
         ]
         observers = names.map { name in
             NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) {
                 [weak self] notification in
                 let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 guard app?.bundleIdentifier == FullDiskAccessLink.settingsBundleIdentifier else { return }
-                MainActor.assumeIsolated { self?.settingsLeft() }
+                let entered = name == NSWorkspace.didActivateApplicationNotification
+                MainActor.assumeIsolated { entered ? self?.hint.settingsEntered() : self?.settingsLeft() }
             }
         }
     }
