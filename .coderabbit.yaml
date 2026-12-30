@@ -1,5 +1,5 @@
 # CodeRabbit settings, from the Belayline harness template (templates/.coderabbit.yaml); the project's own from now on
-# (`.coderabbit.yaml` is in `.harness/config.json` › `exclude`, so the sync never rewrites it).
+# (seeded once: the harness sync never rewrites an existing file).
 # Below 10 stars CodeRabbit gives no automatic review: .github/workflows/coderabbit-trigger.yml posts
 # `@coderabbitai review` once when a PR becomes ready. A later head is reviewed on request (`@coderabbitai review`).
 # Keys, defaults and meanings: https://docs.coderabbit.ai/reference/configuration

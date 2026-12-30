@@ -38,11 +38,11 @@ Deviations from the Belayline harness, each with its reason. They win over `.har
     README and its diagrams are the project's own (README override above).
   - `.harness/docs/REVIEW-SERVICE.md`: it describes the harness's `ai-review.yml`, which no workflow here calls.
   - `.harness/docs/` `USAGE.md`, `POSITIONING.md`, `lessons-inventory.md`, `adr/`, `ai-layers/`, `factory/`,
-    `diagrams/` and `assets/`: the harness's documentation about itself, read in its repository (some links of the
+    `diagrams/` and `assets/`: the harness's own guides and documentation, read in its repository (some links of the
     vendored docs therefore lead nowhere here).
   - `.harness/hooks/pre-commit-secrets.sh`: gitleaks already runs as a pre-commit hook (`.pre-commit-config.yaml`).
   - `.harness/templates/` (the child report of `orch-state.py`, a script not vendored) and `docs/lots/` (the lot
-    template; `ledger.enabled` is `false`).
+    template: there is no lot file here, lots are described in issues).
 - **Commits**: `<zone>: <message>` (see `CLAUDE.md`). Reason: the maintainer's convention across repositories.
 - **Agent naming** (`ORCHESTRATION.md` §7) is optional; the `Claude-Session:` trailer identifies the session.
 - **Branch types**: `bootstrap` is allowed in addition to the harness types (`.harness/config.json`).
