@@ -36,7 +36,8 @@ public struct UniFiThroughput: Sendable, Equatable {
     public func pill(_ direction: Direction) -> CardPill {
         let rate = BitRateFormat.short(bitsPerSecond)
         return CardPill(
-            text: "\(direction.arrow) \(rate)", help: "\(direction.name): current rate of the gateway's uplink",
+            text: "\(direction.arrow) \(rate)",
+            help: "\(direction.name): current rate of the gateway's uplink (unit assumed: bits per second)",
             spoken: "\(direction.name) \(rate)")
     }
 }
@@ -62,7 +63,10 @@ public struct UniFiInternet: Sendable, Equatable {
     public var gatewayPill: CardPill? {
         switch gatewayState {
         case Self.online: nil
-        case "OFFLINE": CardPill(text: "Gateway offline", tint: .level(.critical))
+        case "OFFLINE":
+            CardPill(
+                text: "Gateway offline", tint: .level(.critical),
+                help: "State of the gateway device as the console sees it, not of the Internet access")
         default: CardPill(text: "Gateway: \(gatewayState)", tint: .level(.warning))
         }
     }

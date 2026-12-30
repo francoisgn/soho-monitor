@@ -198,7 +198,7 @@ unifi:
   # Name of the Keychain item that holds the API key: service "soho-monitor", account = this name (default "unifi").
   # Create an API key in UniFi (https://developer.ui.com/network), then save it from a shell (the command asks for it;
   # nothing is echoed) and click "Check Again" on the card:
-  #   security add-generic-password -s soho-monitor -a unifi -T "$HOME/Applications/SohoMonitor.app" -w
+  #   security add-generic-password -U -s soho-monitor -a unifi -T "$HOME/Applications/SohoMonitor.app" -w
   keychain_item: unifi
   # Seconds between two refreshes, at least 30 (polling floor, also the default), only while the desktop panel is on
   # screen. After failures the wait doubles up to 10 minutes; a refused key stops polling until "Check Again".
