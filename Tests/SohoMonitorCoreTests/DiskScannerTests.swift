@@ -154,7 +154,7 @@ private let diskutilOutputs: [String: CommandOutput] = [
     }
 
     @Test func aRefusalMetWhileResolvingShowsTheFullDiskAccessBlock() async throws {
-        // EPERM cannot be produced on a temporary folder: the resolver is faked. Nothing matched, so du never runs.
+        // The resolver is faked: a real EPERM would need a sandbox. Nothing matched, so du never runs.
         let scanner = DiskScanner(
             runner: FakeRunner(diskutilOutputs),
             paths: FakePaths(

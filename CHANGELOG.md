@@ -7,8 +7,9 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 
 ### Fixed
 
-- Disk scan (#189): a configured path or glob below a folder that cannot be read or searched now marks its category
-  partial (the folder is named, or macOS refusals offer Full Disk Access) instead of counting 0 as if complete.
+- Disk scan (#189): a configured path or glob below a folder your user cannot read or search, or a glob below a folder
+  macOS refuses to list, now marks its category partial (the folder is named, or Full Disk Access is offered) instead
+  of counting 0 as if complete.
 
 ### Changed
 
