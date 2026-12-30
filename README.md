@@ -86,7 +86,7 @@ A desktop card (above the wallpaper, below every window, on all Spaces) and a me
 - **Scan**: every configured path is measured with `du -k -d 1` (one pass gives its size and its direct
   sub-folders) at background quality of service, every `scan_interval_minutes` (default 30) while the desktop panel is
   on screen, and on demand. When the panel is hidden, fully covered or the screen is locked, scans slow down to once
-  once every 6 hours at most (or `scan_interval_minutes` if longer; a failed attempt also waits that long), so the
+  every 6 hours at most (or `scan_interval_minutes` if longer; a failed attempt also waits that long), so the
   menu bar's first line is normally not older than that; a scan in flight is not cancelled. When the panel comes back on screen with a cache older than the interval, one scan
   starts at once and the card shows the cached figures with their age meanwhile. One scan
   at a time, across processes too (a lock file next to the cache: `--scan` refuses while the app scans, and the
@@ -158,6 +158,7 @@ Two glass cards above the disk card on the desktop panel:
 - **Sampling**: once per second, and only while the panel is on screen: hidden, or fully covered by windows
   (`NSWindow` occlusion state), nothing is sampled. After the Mac wakes, the first CPU sample is dropped rather than averaged over the sleep. A
   metric that cannot be read shows a dash and the reason in a red pill, never a fake 0 %.
+
 ## Claude module
 
 A second card in the desktop panel, shown when the configuration lists Claude Code profiles:
