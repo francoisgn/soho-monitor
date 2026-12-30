@@ -438,3 +438,197 @@ import Testing
         await poller.release(again)
     }
 }
+
+/// What a card may show when the panel comes back, and what a changing network may send (#34).
+@Suite(.timeLimit(.minutes(1))) struct RemotePollerReturnTests {
+    private let clock = ManualClock()
+
+    private func poller(
+        _ fetch: RemotePollerOnScreenTests.GatedFetch, interval: Duration = .seconds(60)
+    ) -> RemotePoller<Int, ManualClock> {
+        let clock = clock
+        return RemotePoller(
+            policy: RemotePollPolicy(interval: interval, cap: .seconds(600), staleLimit: .seconds(900)), clock: clock,
+            now: { Date(timeIntervalSince1970: clock.now.offset.seconds) }, random: { 0 }, fetch: { await fetch() })
+    }
+
+    private func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
+
+    /// One good cycle at t = 0, then the panel is hidden for `pause`.
+    private func hiddenAfterAGoodCycle(
+        _ poller: RemotePoller<Int, ManualClock>, _ fetch: RemotePollerOnScreenTests.GatedFetch, pause: Duration
+    ) async {
+        let token = await poller.acquire()
+        await eventually("the first cycle starts") { fetch.calls == 1 }
+        fetch.answer(.success(7))
+        await eventually("the poller waits for its interval") { clock.sleeperCount > 0 }
+        await poller.release(token)
+        await eventually("the loop stops") { await !poller.isRunning }
+        clock.advance(by: pause)
+    }
+
+    @Test func dataThatMissedARefreshIsNotShownAsCurrent() async {
+        let fetch = RemotePollerOnScreenTests.GatedFetch()
+        let poller = poller(fetch)
+        await hiddenAfterAGoodCycle(poller, fetch, pause: .seconds(300))
+        let token = await poller.acquire()
+        // At once, before any answer.
+        #expect(await poller.state == .refreshing(7, since: at(0)))
+        await eventually("a cycle at once") { fetch.calls == 2 }
+        fetch.answer(.success(8))
+        await eventually("the new data") { await poller.state == .ok(8, at: at(300)) }
+        await poller.release(token)
+    }
+
+    @Test func offTheLANAfterAPauseTheDataGoesFromRefreshingToStale() async {
+        let fetch = RemotePollerOnScreenTests.GatedFetch()
+        let poller = poller(fetch)
+        await hiddenAfterAGoodCycle(poller, fetch, pause: .seconds(300))
+        let token = await poller.acquire()
+        await eventually("a cycle at once") { fetch.calls == 2 }
+        fetch.answer(.failure(.unreachable("timed out")))
+        await eventually("stale") { await poller.state == .stale(7, since: at(0), reason: "timed out") }
+        await poller.release(token)
+    }
+
+    @Test func dataPastTheStaleLimitIsClearedWhenThePanelComesBack() async {
+        let fetch = RemotePollerOnScreenTests.GatedFetch()
+        let poller = poller(fetch)
+        await hiddenAfterAGoodCycle(poller, fetch, pause: .seconds(901))
+        let token = await poller.acquire()
+        #expect(await poller.state == .loading)
+        await eventually("a cycle at once") { fetch.calls == 2 }
+        fetch.answer(.failure(.unreachable("timed out")))
+        await eventually("unreachable, without the old data") {
+            await poller.state == .unreachable(since: at(901), reason: "timed out")
+        }
+        await poller.release(token)
+    }
+
+    /// Hidden while stale: the old figures do not outlive their limit either.
+    @Test func staleDataPastItsLimitIsClearedToo() async {
+        let fetch = RemotePollerOnScreenTests.GatedFetch()
+        let poller = poller(fetch)
+        await hiddenAfterAGoodCycle(poller, fetch, pause: .seconds(300))
+        let token = await poller.acquire()
+        await eventually("a cycle at once") { fetch.calls == 2 }
+        fetch.answer(.failure(.unreachable("timed out")))
+        await eventually("the poller waits for its backoff") { clock.sleeperCount > 0 }
+        await poller.release(token)
+        await eventually("the loop stops") { await !poller.isRunning }
+        clock.advance(by: .seconds(1000))
+        let again = await poller.acquire()
+        #expect(await poller.state == .loading)
+        await eventually("a cycle at once") { fetch.calls == 3 }
+        fetch.answer(.success(1))
+        await poller.release(again)
+    }
+
+    /// No attempt is due yet, so nothing is "connecting": the stale line, with its age, stays until the next one.
+    @Test func staleDataWaitingForItsBackoffKeepsItsLine() async {
+        let fetch = RemotePollerOnScreenTests.GatedFetch()
+        let poller = poller(fetch)
+        await hiddenAfterAGoodCycle(poller, fetch, pause: .seconds(870))
+        let token = await poller.acquire()
+        await eventually("a cycle at once") { fetch.calls == 2 }
+        fetch.answer(.failure(.unreachable("timed out")))
+        await eventually("the poller waits for its backoff") { clock.sleeperCount > 0 }
+        await poller.release(token)
+        await eventually("the loop stops") { await !poller.isRunning }
+        clock.advance(by: .seconds(40))  // t = 910, next attempt at 930
+        let again = await poller.acquire()
+        #expect(await poller.state == .stale(7, since: at(0), reason: "timed out"))
+        await poller.release(again)
+    }
+
+    @Test(arguments: [30, 90]) func aShortPauseKeepsTheDataCurrent(pause: Int) async {
+        let fetch = RemotePollerOnScreenTests.GatedFetch()
+        let poller = poller(fetch)
+        await hiddenAfterAGoodCycle(poller, fetch, pause: .seconds(pause))
+        let token = await poller.acquire()
+        #expect(await poller.state == .ok(7, at: at(0)))
+        await poller.release(token)
+        fetch.answer(.success(7))
+    }
+
+    /// An hour between two refreshes: data of 50 minutes is the current one, whatever the stale limit.
+    @Test func aLongIntervalKeepsItsDataCurrent() async {
+        let fetch = RemotePollerOnScreenTests.GatedFetch()
+        let poller = poller(fetch, interval: .seconds(3600))
+        await hiddenAfterAGoodCycle(poller, fetch, pause: .seconds(3000))
+        let token = await poller.acquire()
+        #expect(await poller.state == .ok(7, at: at(0)))
+        #expect(fetch.calls == 1)
+        await poller.release(token)
+    }
+
+    /// An hour between two refreshes: a second network blip must not leave a reachable host dimmed until the next one.
+    @Test func aSecondReturnWaitsAMinuteAtMostWhateverTheInterval() async {
+        let fetch = RemotePollerOnScreenTests.GatedFetch()
+        let poller = poller(fetch, interval: .seconds(3600))
+        let token = await poller.acquire()
+        await eventually("the first cycle starts") { fetch.calls == 1 }
+        fetch.answer(.success(1))
+        await eventually("the poller waits") { await poller.nextAttempt != nil && clock.sleeperCount > 0 }
+        clock.advance(by: .seconds(10))
+        await poller.setPathSatisfied(false)
+        await poller.setPathSatisfied(true)  // t = 10: at once
+        await eventually("one cycle at once") { fetch.calls == 2 }
+        fetch.answer(.success(2))
+        await eventually("its data") { await poller.state == .ok(2, at: at(10)) }
+        clock.advance(by: .seconds(5))
+        await poller.setPathSatisfied(false)
+        await poller.setPathSatisfied(true)  // t = 15: one minute after the first return
+        #expect(await poller.nextAttempt.map { clock.now.duration(to: $0) } == .seconds(55))
+        #expect(fetch.calls == 2)
+        await eventually("the poller waits again") { clock.sleeperCount > 0 }
+        clock.advance(by: .seconds(55))
+        await eventually("the cycle after a minute") { fetch.calls == 3 }
+        fetch.answer(.success(3))
+        await poller.release(token)
+    }
+
+    /// The path monitor often reports a new network twice: the second report must not postpone the attempt due at once.
+    @Test func aSecondReportOfAReturningPathKeepsTheAttemptAtOnce() async {
+        let fetch = RemotePollerOnScreenTests.GatedFetch()
+        let poller = poller(fetch)
+        await hiddenAfterAGoodCycle(poller, fetch, pause: .seconds(10))
+        await poller.setPathSatisfied(false)
+        await poller.setPathSatisfied(true)
+        await poller.setPathSatisfied(true)
+        #expect(await poller.nextAttempt == nil)
+        let token = await poller.acquire()
+        await eventually("one cycle at once") { fetch.calls == 2 }
+        fetch.answer(.success(2))
+        await poller.release(token)
+    }
+
+    @Test func aFlappingNetworkSendsOneExtraCyclePerIntervalAtMost() async {
+        let fetch = RemotePollerOnScreenTests.GatedFetch()
+        let poller = poller(fetch)
+        let token = await poller.acquire()
+        await eventually("the first cycle starts") { fetch.calls == 1 }
+        fetch.answer(.success(1))
+        await eventually("the poller waits") { await poller.nextAttempt != nil && clock.sleeperCount > 0 }
+        clock.advance(by: .seconds(10))
+        await poller.setPathSatisfied(false)
+        await poller.setPathSatisfied(true)  // t = 10: the first return asks at once
+        await eventually("one cycle at once") { fetch.calls == 2 }
+        fetch.answer(.success(2))
+        await eventually("its data") { await poller.state == .ok(2, at: at(10)) }
+        for _ in 1...10 {
+            clock.advance(by: .seconds(2))
+            await poller.setPathSatisfied(false)
+            await poller.setPathSatisfied(true)
+        }
+        // t = 30: the next one is due one interval after the first return, and the card does not claim "no network".
+        #expect(await poller.nextAttempt.map { clock.now.duration(to: $0) } == .seconds(40))
+        #expect(
+            await poller.state == .stale(2, since: at(10), reason: "the network changed, trying again shortly"))
+        #expect(fetch.calls == 2)
+        clock.advance(by: .seconds(40))
+        await eventually("the cycle after the interval") { fetch.calls == 3 }
+        fetch.answer(.success(3))
+        await poller.release(token)
+    }
+}

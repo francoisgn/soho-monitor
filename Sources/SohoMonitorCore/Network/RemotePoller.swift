@@ -6,6 +6,9 @@ public enum RemoteState<Value: Sendable>: Sendable {
     /// Nothing known yet.
     case loading
     case ok(Value, at: Date)
+    /// Data of `since` that missed a refresh while nothing was demanded (panel hidden): shown as old while the first
+    /// attempt after the pause runs.
+    case refreshing(Value, since: Date)
     /// The last attempts failed; the last good data, fetched at `since`, is still shown for a bounded time.
     case stale(Value, since: Date, reason: String)
     /// The host cannot be reached (off the LAN, no network) since the first failure of the streak.
@@ -19,6 +22,17 @@ public enum RemoteState<Value: Sendable>: Sendable {
 }
 
 extension RemoteState: Equatable where Value: Equatable {}
+
+extension RemoteState {
+    /// The data to show, current or not, with the date it was fetched when it is not current.
+    public var data: (value: Value, oldSince: Date?)? {
+        switch self {
+        case .ok(let value, _): (value, nil)
+        case .refreshing(let value, let since), .stale(let value, let since, _): (value, since)
+        case .loading, .unreachable, .failed, .authFailed, .needsSetup: nil
+        }
+    }
+}
 
 /// The outcome of one failed fetch, as the poller needs it.
 public enum RemoteFailure: Error, Sendable, Equatable {
@@ -94,6 +108,10 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
     private var generation = 0
     /// When the last attempt started: a repeated path event never brings the next one closer than an interval.
     private var lastAttempt: C.Instant?
+    /// When a returning path last asked for an attempt at once: a flapping one gets that once per `returnSpacing`.
+    private var lastReturn: C.Instant?
+    /// One interval, a minute at most: with a long one, a reachable host must not stay dimmed until the next refresh.
+    private var returnSpacing: Duration { min(policy.interval, .seconds(60)) }
     private let sleeper: WakeableSleep<C>
 
     public init(
@@ -122,6 +140,7 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
         serial += 1
         demand.insert(serial)
         if loop == nil {
+            ageData()
             loop = Task { await self.run() }
         } else {
             sleeper.wake()
@@ -135,22 +154,45 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
         sleeper.wake()
     }
 
+    /// Demanded again after a pause: data that missed a refresh is not current any more, and is cleared past
+    /// `staleLimit`. Within twice the interval nothing changes; nor when no attempt is due, since only an attempt
+    /// tells what follows.
+    private func ageData() {
+        guard let good = lastGood, nextAttempt.map({ $0 <= clock.now }) ?? true else { return }
+        let age = now().timeIntervalSince(good.at)
+        switch state {
+        case .ok where age <= 2 * policy.interval.seconds: return
+        case .ok, .refreshing, .stale: break
+        default: return
+        }
+        if age > policy.staleLimit.seconds {
+            lastGood = nil
+            publish(.loading)
+        } else if case .ok = state {
+            publish(.refreshing(good.value, since: good.at))
+        }
+    }
+
     /// From `NWPathMonitor`. Unsatisfied: `.unreachable` at once, no request. Satisfied (a new path): one attempt at
-    /// once, then the normal cadence.
+    /// once, then the normal cadence; when the path returns again within `returnSpacing`, that attempt waits for its end.
     /// While stopped (auth failure, needs setup), the state that asks for the user's action is kept.
     public func setPathSatisfied(_ satisfied: Bool) {
         let wasSatisfied = pathSatisfied
         pathSatisfied = satisfied
         if satisfied {
             if !wasSatisfied {
-                nextAttempt = nil
-            } else if let last = lastAttempt {
+                if let due = nextAttempt, let floor = lastReturn?.advanced(by: returnSpacing), floor > clock.now {
+                    nextAttempt = min(due, floor)
+                    publishFailure(.unreachable("the network changed, trying again shortly"))
+                } else {
+                    nextAttempt = nil
+                    lastReturn = clock.now
+                }
+            } else if let due = nextAttempt, let last = lastAttempt {
                 // Another satisfied path (Wi-Fi to Ethernet, VPN up): try soon, but never within an interval of
-                // the last attempt, so that a flapping path cannot defeat the backoff or the polling floor.
-                let floor = last.advanced(by: policy.interval)
-                nextAttempt = min(nextAttempt ?? floor, max(floor, clock.now))
-            } else {
-                nextAttempt = nil
+                // the last attempt, so that a flapping path cannot defeat the backoff or the polling floor. Without
+                // a due time, an attempt is already on its way.
+                nextAttempt = min(due, max(last.advanced(by: policy.interval), clock.now))
             }
         } else if !stopped {
             let since = failingSince ?? now()
@@ -207,21 +249,43 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
             stop(.needsSetup)
         case .failure(.unreachable(let reason)), .failure(.failed(let reason)):
             failures += 1
-            let since = failingSince ?? date
-            failingSince = since
             nextAttempt = clock.now.advanced(by: policy.backoff(afterFailures: failures, random: random()))
             if !pathSatisfied {
                 // The path went away while the request was in flight: that is the reason to show.
+                let since = failingSince ?? date
+                failingSince = since
                 publish(.unreachable(since: since, reason: "no network"))
-            } else if let good = lastGood, date.timeIntervalSince(good.at) <= policy.staleLimit.seconds {
-                publish(.stale(good.value, since: good.at, reason: reason))
+            } else if case .unreachable = result.failure {
+                publishFailure(.unreachable(reason))
             } else {
-                lastGood = nil
-                if case .unreachable = result.failure {
-                    publish(.unreachable(since: since, reason: reason))
-                } else {
-                    publish(.failed(reason))
-                }
+                publishFailure(.failed(reason))
+            }
+        }
+    }
+
+    /// The last good data as stale while it is recent enough, else the failure alone.
+    private func publishFailure(_ failure: RetriedFailure) {
+        let date = now()
+        let since = failingSince ?? date
+        failingSince = since
+        if let good = lastGood, date.timeIntervalSince(good.at) <= policy.staleLimit.seconds {
+            publish(.stale(good.value, since: good.at, reason: failure.reason))
+            return
+        }
+        lastGood = nil
+        switch failure {
+        case .unreachable(let reason): publish(.unreachable(since: since, reason: reason))
+        case .failed(let reason): publish(.failed(reason))
+        }
+    }
+
+    private enum RetriedFailure {
+        case unreachable(String)
+        case failed(String)
+
+        var reason: String {
+            switch self {
+            case .unreachable(let reason), .failed(let reason): reason
             }
         }
     }

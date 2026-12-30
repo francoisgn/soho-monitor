@@ -1,10 +1,9 @@
 import Foundation
-import Network
 import Observation
 import SohoMonitorCore
 
 /// State of the NAS module: its configuration, whether its password is in the Keychain, and the card's data. Once a
-/// password is saved, a `RemotePoller` runs `NASFetcher` cycles every `interval_seconds`, only while the desktop
+/// password is saved, a `RemoteFeed` runs `NASFetcher` cycles every `interval_seconds`, only while the desktop
 /// panel is on screen and the network path is up; everything network runs off the main actor (poller and fetcher are
 /// actors).
 @MainActor @Observable
@@ -37,16 +36,9 @@ final class SynologyModel {
     /// Discovery cache of the NAS, and the DSM clients to log out at quit.
     @ObservationIgnored private let dsm = DSMSessionStore()
 
-    @ObservationIgnored private var poller: RemotePoller<NASSnapshot, ContinuousClock>?
+    @ObservationIgnored private let feed = RemoteFeed<NASSnapshot>(monitorLabel: "soho-monitor.synology.path")
+    /// The fetcher being polled, whose DSM session is closed when it is replaced.
     @ObservationIgnored private var fetcher: NASFetcher?
-    /// Bumped at each rebuild: updates from an older poller are dropped.
-    @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var observeTask: Task<Void, Never>?
-    /// The demand on the current poller, held while the panel is on screen.
-    @ObservationIgnored private var gate: DemandGate<RemoteDemand>?
-    @ObservationIgnored private var onScreen = false
-    @ObservationIgnored private var pathSatisfied = true
-    @ObservationIgnored private let pathMonitor = NWPathMonitor()
     /// `SOHO_MONITOR_NAS_DEMO`: a folder of recorded DSM answers played back instead of the NAS (screenshots, demos);
     /// no Keychain read and no network then.
     @ObservationIgnored private let demoDirectory = ProcessInfo.processInfo.environment["SOHO_MONITOR_NAS_DEMO"]
@@ -54,41 +46,22 @@ final class SynologyModel {
 
     init(store: any SecretStore = KeychainSecretStore()) {
         secrets = SecretCache(store: store)
-        pathMonitor.pathUpdateHandler = { [weak self] path in
-            let satisfied = path.status == .satisfied
-            Task { @MainActor in self?.setPathSatisfied(satisfied) }
-        }
-        pathMonitor.start(queue: DispatchQueue(label: "soho-monitor.synology.path", qos: .utility))
     }
 
-    /// The desktop panel's demand: the poller runs only while the panel is on screen. Covered, locked or asleep, the
-    /// demand is released: a cycle in flight finishes and is kept, the DSM session stays open (closed only by a
-    /// rebuild), and the next cycle waits for the panel and for its due time (`RemotePoller`). Hidden from the menu
-    /// does the same, as before.
+    /// The desktop panel's demand (`RemoteFeed`). Off screen, the DSM session stays open: only a rebuild closes it.
     func setDemand(_ demand: PanelDemand) {
-        let onScreen = demand.startsWork
-        guard onScreen != self.onScreen else { return }
-        self.onScreen = onScreen
-        gate?.set(onScreen)
-    }
-
-    private func setPathSatisfied(_ satisfied: Bool) {
-        guard satisfied != pathSatisfied else { return }
-        pathSatisfied = satisfied
-        guard let poller else { return }
-        Task { await poller.setPathSatisfied(satisfied) }
+        feed.setDemand(demand)
     }
 
     /// A new poller for the current configuration and password (or none), replacing the old one: its demand is
     /// released and its DSM session closed.
     private func rebuildPoller() {
-        generation += 1
-        observeTask?.cancel()
-        observeTask = nil
-        retire(gate, closing: fetcher)
-        poller = nil
+        if let fetcher {
+            feed.stop(closing: { await fetcher.close() })
+        } else {
+            feed.stop()
+        }
         fetcher = nil
-        gate = nil
         tlsFailure = nil
         guard let config, credentials == .saved else {
             nas = nil
@@ -102,47 +75,19 @@ final class SynologyModel {
         let client = DSMClient(
             baseURL: config.baseURL, account: config.user, password: password, transport: transport, store: dsm)
         let fetcher = NASFetcher(config: config, client: client, trust: { transport.trustState })
-        let poller = RemotePoller<NASSnapshot, ContinuousClock>(
-            policy: RemotePollPolicy(interval: .seconds(config.intervalSeconds)), clock: ContinuousClock(),
-            fetch: { await fetcher.fetch() })
-        self.poller = poller
         self.fetcher = fetcher
         nas = .loading
-        let generation = generation
-        let satisfied = pathSatisfied
-        observeTask = Task { [weak self] in
-            await poller.setPathSatisfied(satisfied)
-            for await state in await poller.updates() {
-                guard let self, self.generation == generation else { return }
-                await self.receive(state, from: fetcher, generation: generation)
-            }
-        }
-        let gate = DemandGate(acquire: { await poller.acquire() }, release: { await poller.release($0) })
-        self.gate = gate
-        gate.set(onScreen)
+        feed.start(
+            intervalSeconds: config.intervalSeconds, fetch: { await fetcher.fetch() },
+            tlsFailure: { await fetcher.lastTLSFailure },
+            receive: { [weak self] state, failure in self?.receive(state, tlsFailure: failure) })
     }
 
-    private func receive(_ state: RemoteState<NASSnapshot>, from fetcher: NASFetcher, generation: Int) async {
-        var failure: TLSFailure?
-        switch state {
-        case .failed, .stale: failure = await fetcher.lastTLSFailure
-        default: break
-        }
-        guard generation == self.generation else { return }
+    private func receive(_ state: RemoteState<NASSnapshot>, tlsFailure: TLSFailure?) {
         nas = state
-        tlsFailure = failure
+        self.tlsFailure = tlsFailure
         // The TLS warning follows each successful cycle (a renewed or expired pinned certificate).
         if case .ok(let snapshot, _) = state, let trust = snapshot.trust { lastTrust = trust }
-    }
-
-    /// A replaced poller: its demand is released (a cycle in flight finishes), then its DSM session is closed.
-    private func retire(_ gate: DemandGate<RemoteDemand>?, closing fetcher: NASFetcher?) {
-        guard gate != nil || fetcher != nil else { return }
-        gate?.set(false)
-        Task {
-            await gate?.settled()
-            await fetcher?.close()
-        }
     }
 
     var isEnabled: Bool { config != nil }
@@ -248,7 +193,7 @@ final class SynologyModel {
             lastTrust = state
             credentials = .saved
             // Polling stopped on a refused or missing password: it works now, start again.
-            if poller == nil || nas.map(Self.waitsForCredentials) == true { rebuildPoller() }
+            if fetcher == nil || nas.map(Self.waitsForCredentials) == true { rebuildPoller() }
         case .failure(let error):
             // The item vanished since the existence check: the card goes back to "Needs setup".
             if error == .needsSetup {

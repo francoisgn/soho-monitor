@@ -277,7 +277,9 @@ enum UniFiFixtures {
         try transport.on("/v1/sites", fixture: "sites")
         let expected = UniFiError.siteNotFound("Attic", available: ["Main Site", "Second Site"])
         await #expect(throws: expected) { try await client().site(matching: "Attic") }
-        #expect(expected.message == #"site "Attic" not found on the console; available: Main Site, Second Site"#)
+        #expect(
+            expected.message
+                == #"site "Attic" (unifi.site) not found on the console; available: Main Site, Second Site"#)
     }
 
     @Test func aConsoleWithoutAnySiteSaysSo() async {

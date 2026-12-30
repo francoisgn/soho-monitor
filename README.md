@@ -29,12 +29,12 @@
 ## TL;DR
 
 - 🟢 One SwiftUI app, configured by a YAML file you version with your dotfiles: it replaces an Übersicht widget (shell + JSX) with real glass and live sampling.
-- 🟢 Working today: the **disk**, **CPU / memory**, **Claude** and **NAS** (Synology) cards, in a menu bar extra and a movable desktop panel.
-- 🟠 The only helper is a small Node script for the Claude card (official Claude Agent SDK); the UniFi card is not finished (no menu bar indicator yet), see the [issues](https://github.com/francoisgn/soho-monitor/issues).
+- 🟢 Working today: the **disk**, **CPU / memory**, **Claude**, **NAS** (Synology) and **UniFi** cards, in a menu bar extra and a movable desktop panel.
+- 🟠 The only helper is a small Node script for the Claude card (official Claude Agent SDK); choosing menu bar indicators is still to come, see the [issues](https://github.com/francoisgn/soho-monitor/issues).
 - 🔴 Never sends a prompt, never reads a token or the Keychain for Claude; secrets stay in the Keychain.
 
-The desktop panel stacks glass cards for CPU, memory, disk, Claude plan usage and the Synology NAS; every card is
-described, with a screenshot, in its own section below.
+The desktop panel stacks glass cards for CPU, memory, disk, Claude plan usage, the Synology NAS and the UniFi
+network; every card is described in its own section below.
 
 ## Features
 
@@ -43,7 +43,7 @@ described, with a screenshot, in its own section below.
 | Disk | Usage of the startup volume by configurable groups and categories (YAML), segmented bar, legend, top 3 folders per group, free space thresholds | 🟢 done |
 | System | CPU and memory cards (large figure, thin bar, sparkline of the last 120 samples, chip and core pills, memory pressure and swap) on the desktop panel; GPU, network, busiest processes and menu bar indicators to come | 🔵 in progress |
 | Synology | NAS card: volume usage and health, storage pool and disk health, CPU · RAM · disk activity, temperature and uptime, Docker containers with a status dot, DSM update badge; DSM Web API with a dedicated account, password in the Keychain, per-host TLS policy (system, pinned SHA-256, opt-out), polled only while the panel is on screen | 🟢 done |
-| UniFi | WAN, devices, clients, throughput, through the UniFi Network local integration API (read-only, GET); the card shows the Internet throughput of the gateway, the devices (state, uptime, firmware update) and the number of connected clients | 🔵 in progress |
+| UniFi | UniFi card: Internet throughput of the gateway, devices (state, uptime, firmware update) and number of connected clients, each section optional; UniFi Network local integration API (read-only, GET), API key in the Keychain, per-host TLS policy, polled only while the panel is on screen | 🟢 done |
 | Claude | Usage of your Claude plans, one block per Claude Code profile: weekly limit bar, 5-hour session and per-model weekly lines (ring, percent, short reset time), pace colours | 🟢 done |
 
 Design: Apple system fonts (SF Pro, SF Pro Rounded for figures), native materials and Liquid Glass (macOS 26),
@@ -264,7 +264,7 @@ saved password); then it shows the NAS's data:
 ## UniFi module
 
 The UniFi card, shown when the configuration has a `unifi:` section. It reads the UniFi Network local integration API
-with an API key kept in the Keychain; it has three sections, **Internet**, **Devices** and **Clients**.
+with an API key kept in the Keychain; it has three sections, **Internet**, **Devices** and **Clients**, that `unifi.sections` turns on one by one.
 
 - **Throughput**: one pill per direction (`↓` download, `↑` upload) and its last 120 samples, drawn from zero: the
   current rates of the gateway's uplink, as its latest statistics report them. The API document does not say whether
@@ -283,17 +283,35 @@ with an API key kept in the Keychain; it has three sections, **Internet**, **Dev
   clients and types the app does not know are in the total only; the total's tooltip says how many. No client name or
   address is decoded, kept or shown. One call per refresh for up to 200 clients, 10 at most: past 2000 clients the total
   stays exact and the counts by type read "≥".
-- **States**: no gateway in the site: no Internet section; a call that fails shows its reason in the section; when the
-  console does not answer, the last data stays dimmed with its age, then "Unreachable"; a missing or refused key stops
-  polling until **Check Again**, which reads it from the Keychain again.
-- **Polling**: every `interval_seconds` (at least 30), under the same rules as the NAS card. The first site that the
-  console lists is the one shown.
+- **States**: no gateway in the site: no Internet section (a line says so when it is the
+  only one configured); a call that fails shows its reason in the sections that need it, and the others still show; when
+  the console does not answer, the last data stays dimmed with its age, then "Unreachable"; a missing or refused key stops polling until **Check Again**, which reads it from the Keychain again.
+- **Site**: the one named by `unifi.site`, else the first that the console lists. A site that does not exist is an error
+  on the card, with the names of the available ones.
+- **Polling**: every `interval_seconds` (at least 30), under the same rules as the NAS card. A section left out costs no
+  request. Requests of one refresh, for up to 200 devices and 200 clients:
+
+  | `unifi.sections` | Requests |
+  |---|---|
+  | `wan` | up to 2: device list (to find the gateway), gateway statistics |
+  | `devices` | up to 6: device list, devices waiting for adoption, up to 4 uptimes |
+  | `clients` | 1: client list |
+  | all three | up to 8 (the device list is shared) |
+
+  The site list is one more request, at the first refresh and after one that could not read the site.
+- **Away from home** (NAS card too): without a network the card says "Unreachable" at once and sends nothing. On another
+  network the attempts are spaced up to 10 minutes apart; a network change brings the next one forward, but a network that
+  comes and goes gets one immediate attempt per interval (or per minute, if shorter) at most. Back on screen after a pause that skipped a refresh, the
+  old figures are dimmed until the answer comes, and cleared if they are older than 15 minutes; with an interval above
+  7.5 minutes, figures up to twice the interval old still count as current.
 - **Demo**: `SOHO_MONITOR_UNIFI_DEMO=<folder of API answers>` plays them back instead of the console (no Keychain, no
   network), e.g. `Tests/SohoMonitorCoreTests/Fixtures/UniFi`.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `unifi.host` | string, required | — | Host name or IP address of the console (HTTPS, port 443) |
+| `unifi.site` | string | first site | Name (as the console shows it) or id of the site to show |
+| `unifi.sections` | list | all | `wan` (Internet), `devices`, `clients`: parts of the card, each with its own calls |
 | `unifi.keychain_item` | string | `unifi` | Keychain item (service `soho-monitor`) holding the API key; how to save it: `config/example.yaml` |
 | `unifi.interval_seconds` | integer, 30–86400 | 30 | Seconds between two refreshes while the panel is on screen |
 | `unifi.tls` | mapping | system trust | As `synology.tls` |
@@ -305,16 +323,16 @@ From your configuration to the cards:
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/functional-dark.svg">
-    <img src="docs/diagrams/functional.svg" width="100%" alt="How your figures reach your desktop: you write config.yaml; the app checks it every 2 seconds, and on an error shows it and keeps the last valid file; while the panel is on screen it measures the disk by category, reads CPU and memory once a second, asks Claude Code for the plan usage without sending a prompt, and asks the Synology NAS with the Keychain password after checking its certificate; off screen only a rare disk scan runs. The disk figures reach the menu bar, all four sources reach the desktop panel, and you glance, hover or click.">
+    <img src="docs/diagrams/functional.svg" width="100%" alt="How your figures reach your desktop: you write config.yaml; the app checks it every 2 seconds, and on an error shows it and keeps the last valid file; while the panel is on screen it measures the disk by category, reads CPU and memory once a second, asks Claude Code for the plan usage without sending a prompt, and asks the Synology NAS and the UniFi console, with the password and the API key kept in the Keychain, after checking their certificates; off screen only a rare disk scan runs. The disk figures reach the menu bar, all five sources reach the desktop panel, and you glance, hover or click.">
   </picture>
 </p>
 
 The same path as text:
 
-1. **You describe** what to watch in `config.yaml`: disk categories, Claude Code profiles, the NAS.
+1. **You describe** what to watch in `config.yaml`: disk categories, Claude Code profiles, the NAS, the UniFi console.
 2. **Is the file valid?** The app checks it for changes every 2 seconds. An error is shown in the card and the menu, and the last valid configuration stays in use.
 3. **Is the panel on screen?** Hidden, fully covered, screen locked or display asleep: the app rests, and only a rare disk scan still runs (at most every 6 hours).
-4. **On screen, it measures and asks**: the size of each disk category, CPU and memory once a second, the Claude plan usage through your installed Claude Code (no prompt sent), and the Synology NAS over HTTPS, with its password from the Keychain and its certificate checked against your TLS setting.
+4. **On screen, it measures and asks**: the size of each disk category, CPU and memory once a second, the Claude plan usage through your installed Claude Code (no prompt sent), and the Synology NAS and the UniFi console over HTTPS, with their password and API key from the Keychain and their certificates checked against your TLS settings.
 5. **You look**: the desktop panel shows one glass card per source, and a failed reading says why on its card. The menu bar menu shows the free disk space, toggles the panel and starts a scan.
 
 Folders, tools and services:
@@ -322,7 +340,7 @@ Folders, tools and services:
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/architecture-dark.svg">
-    <img src="docs/diagrams/architecture.svg" width="100%" alt="What SoHo Monitor is made of: the SwiftUI app in Sources/SohoMonitor imports the library Sources/SohoMonitorCore, whose folders read your config.yaml and scan cache, macOS tools and counters, the macOS Keychain and the Synology NAS over HTTPS; the library runs the Node script of Helpers/claude-usage, which asks the installed Claude Code for the plan usage kept on claude.ai. Tests cover the library, scripts/bundle-app.sh builds the signed app, the GitHub workflows lint, test and bundle, and call reusable workflows of the Belayline repository.">
+    <img src="docs/diagrams/architecture.svg" width="100%" alt="What SoHo Monitor is made of: the SwiftUI app in Sources/SohoMonitor imports the library Sources/SohoMonitorCore, whose folders read your config.yaml and scan cache, macOS tools and counters, the macOS Keychain, the Synology NAS and the UniFi console over HTTPS; the library runs the Node script of Helpers/claude-usage, which asks the installed Claude Code for the plan usage kept on claude.ai. Tests cover the library, scripts/bundle-app.sh builds the signed app, the GitHub workflows lint, test and bundle, and call reusable workflows of the Belayline repository.">
   </picture>
 </p>
 
@@ -333,7 +351,7 @@ The same map as text:
 | `Sources/SohoMonitor` | SwiftUI app: menu bar extra, desktop panel, cards and their models | imports `SohoMonitorCore` |
 | `Sources/SohoMonitorCore` | Tested library, no UI: `Config/`, `Disk/`, `System/`, `Secrets/`, `Synology/` and `UniFi/` with `Network/`, `Claude/` | `config.yaml` (parsed with [Yams](https://github.com/jpsim/Yams)) and the `disk-snapshot.json` cache; macOS (`du`, `diskutil`, `simctl`, kernel counters); the Keychain; the NAS (DSM Web API) and the UniFi console (integration API), HTTPS only, read-only |
 | `Helpers/claude-usage` | Node script on the Claude Agent SDK, run by the library with `node` | the installed Claude Code, which asks claude.ai for the plan usage ([data flow](docs/diagrams/claude-usage.svg)) |
-| `Tests/` | Swift Testing suites, with anonymised recorded NAS answers | `SohoMonitorCore` |
+| `Tests/` | Swift Testing suites, with anonymised NAS and UniFi answers | `SohoMonitorCore` |
 | `scripts/bundle-app.sh` | Builds the app, adds the helper and signs `SohoMonitor.app` | `Sources/`, `Helpers/` |
 | `.github/workflows` | Lint, test and bundle | `Tests/`, `scripts/`, and reusable workflows of [Belayline](https://github.com/francoisgn/belayline-agentic-harness) |
 

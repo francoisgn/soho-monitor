@@ -140,7 +140,9 @@ extension Reader {
             }
         }
         let tls = keys["tls"].map { readTLS($0, at: "synology.tls") } ?? .systemTrust
-        let sections = keys["sections"].map { readSections($0) } ?? Set(NASSectionKind.allCases)
+        let sections =
+            keys["sections"].map { readSections($0, at: "synology.sections", of: NASSectionKind.self) }
+            ?? Set(NASSectionKind.allCases)
         let expectedStopped = keys["expected_stopped"].map { readNames($0, at: "synology.expected_stopped") } ?? []
         var updateHours = SynologyConfig.defaultUpdateIntervalHours
         if let node = keys["update_interval_hours"] {
@@ -161,21 +163,22 @@ extension Reader {
             sections: sections, expectedStopped: expectedStopped, updateIntervalHours: updateHours)
     }
 
-    /// `sections:` a non-empty list of `storage`, `system`, `update`, `docker`. Nil after an error.
-    mutating func readSections(_ node: Node) -> Set<NASSectionKind>? {
-        let names = NASSectionKind.allCases.map(\.rawValue).joined(separator: ", ")
+    /// `sections:` of a LAN service: a non-empty list of the names of `Kind`. Nil after an error.
+    mutating func readSections<Kind>(_ node: Node, at keyPath: String, of kinds: Kind.Type) -> Set<Kind>?
+    where Kind: RawRepresentable<String> & CaseIterable & Hashable {
+        let names = Kind.allCases.map(\.rawValue).joined(separator: ", ")
         guard case .sequence(let sequence) = node, !sequence.isEmpty else {
-            error(node, "synology.sections", "expected a non-empty list of: \(names)")
+            error(node, keyPath, "expected a non-empty list of: \(names)")
             return nil
         }
-        var sections: Set<NASSectionKind> = []
+        var sections: Set<Kind> = []
         var valid = true
         for (index, item) in sequence.enumerated() {
-            if let name = nonEmptyString(item), let kind = NASSectionKind(rawValue: name.lowercased()) {
+            if let name = nonEmptyString(item), let kind = Kind(rawValue: name.lowercased()) {
                 sections.insert(kind)
             } else {
                 valid = false
-                error(item, "synology.sections[\(index)]", "must be one of: \(names)")
+                error(item, "\(keyPath)[\(index)]", "must be one of: \(names)")
             }
         }
         return valid ? sections : nil

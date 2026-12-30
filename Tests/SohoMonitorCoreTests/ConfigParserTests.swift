@@ -169,6 +169,7 @@ import Testing
         #expect(
             result.config.synology
                 == SynologyConfig(host: "nas.example.lan", port: 5001, user: "<user>", keychainItem: "synology"))
+        #expect(result.config.unifi == UniFiConfig(host: "console.example.lan"))
     }
 }
 

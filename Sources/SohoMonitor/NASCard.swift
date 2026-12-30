@@ -21,53 +21,32 @@ struct NASCard: View {
             sheen: CardColor.sheen(CardColor.nas), spacing: Compact.spacing, padding: Compact.padding,
             squareHandle: true
         ) {
-            switch state {
-            case .ok(let snapshot, _):
-                NASDetails(snapshot: snapshot, host: config.host)
-            case .stale(let snapshot, let since, let reason):
-                NASDetails(snapshot: snapshot, host: config.host).opacity(0.5)
-                StatusLine(
-                    text: "Data from \(RelativeAge.string(from: since, now: now)): \(reason)",
-                    level: .warning
-                )
-                .padding(.top, NASDetails.endsWithPills(snapshot) ? PillRow.textClearance : 0)
-                // A changed pin with data still shown: the fingerprint to check, at once.
-                if let presented = tlsFailure?.presented { FingerprintRow(fingerprint: presented) }
-            case .loading:
+            if let data = state.data {
+                NASDetails(snapshot: data.value, host: config.host).dimmed(since: data.oldSince, now: now)
+                RemoteStatusLines(
+                    state: state, host: config.host, tlsFailure: tlsFailure, now: now,
+                    clearance: NASDetails.endsWithPills(data.value) ? PillRow.textClearance : 0)
+            } else {
                 header(figure: "—")
-                StatusLine(text: "Connecting to \(config.host)…", level: .normal)
-            case .unreachable(let since, let reason):
-                header(figure: "—")
-                StatusLine(
-                    text: "Unreachable: \(reason) (first failure \(RelativeAge.string(from: since, now: now)))",
-                    level: .warning)
-            case .failed(let message):
-                header(figure: "—")
-                // The fingerprint is in the row below (with its copy button), not twice.
-                let text = if case .certificateMismatch = tlsFailure { "Pinned certificate changed" } else { message }
-                StatusLine(text: text.capitalizedFirst, level: .critical)
-                if let presented = tlsFailure?.presented { FingerprintRow(fingerprint: presented) }
-            case .authFailed(let message):
-                header(figure: "—")
-                StatusLine(text: message.capitalizedFirst, level: .critical)
-            case .needsSetup:
-                header(figure: "—")
-                StatusLine(text: "Needs setup: no password saved for \(config.user)", level: .normal)
+                switch state {
+                case .authFailed(let message):
+                    StatusLine(text: message.capitalizedFirst, level: .critical)
+                case .needsSetup:
+                    StatusLine(text: "Needs setup: no password saved for \(config.user)", level: .normal)
+                default:
+                    RemoteStatusLines(state: state, host: config.host, tlsFailure: tlsFailure, now: now)
+                }
             }
-            if let warning = TLSWarning.text(policy: config.tls, trust: trust) {
-                Label(warning, systemImage: "exclamationmark.shield")
-                    .font(CardFont.caption)
-                    .foregroundStyle(CardColor.warning)
-                    .lineLimit(2)
-                    .padding(.top, pillsLast ? PillRow.textClearance : 0)
-            }
+            TLSWarningLabel(policy: config.tls, trust: trust).padding(.top, pillsLast ? PillRow.textClearance : 0)
         }
     }
 
     /// The card's last row so far is a pill row: what follows keeps clear of the glass.
     private var pillsLast: Bool {
-        if case .ok(let snapshot, _) = state { return NASDetails.endsWithPills(snapshot) }
-        return false
+        switch state {
+        case .ok(let snapshot, _), .refreshing(let snapshot, _): NASDetails.endsWithPills(snapshot)
+        default: false
+        }
     }
 
     private func header(figure: String) -> some View {
@@ -296,18 +275,6 @@ private struct StatusLabel: View {
     }
 }
 
-extension RemoteSection {
-    var value: Value? {
-        if case .value(let value) = self { return value }
-        return nil
-    }
-
-    var unavailableReason: String? {
-        if case .unavailable(let reason) = self { return reason }
-        return nil
-    }
-}
-
 extension String {
     /// "Attention" → "attention"; a verbatim DSM string stays as it is.
     fileprivate var lowercasedUnlessName: String {
@@ -362,6 +329,7 @@ private enum NASPreview {
 #Preview("NAS · states") {
     VStack(spacing: 12) {
         NASPreview.card(.loading)
+        NASPreview.card(.refreshing(NASPreview.snapshot(), since: .now.addingTimeInterval(-300)))
         NASPreview.card(.stale(NASPreview.snapshot(), since: .now.addingTimeInterval(-600), reason: "timed out"))
         NASPreview.card(.unreachable(since: .now.addingTimeInterval(-120), reason: "no network"))
         NASPreview.card(

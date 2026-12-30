@@ -72,6 +72,9 @@ differently (`setDemand(Bool)` for the system cards, `setDemand(PanelDemand)` fo
 
 - A new scheduled module (UniFi) uses `RemotePoller` + `DemandGate` + `setDemand(PanelDemand)`, with no new
   registry, sleep or reconcile loop.
+- Since the UniFi card (#34), the model side of a `RemotePoller` (its gate, the path monitor, the updates, dropping a
+  replaced poller) is one type too: `RemoteFeed` (Core, `Network/RemoteFeed.swift`), used by `SynologyModel` and
+  `UniFiModel`.
 - Each primitive is tested once in Core (`BroadcastTests`, `WakeableSleepTests`, `DemandGateTests`); no assertion
   of the module tests (`SamplingEngineTests`, `RemotePollerTests`, `ClaudeRefresherTests`, `NASFetcherTests`)
   changed (`ClaudeRefresherTests` gains one test: a late result after a configuration change is dropped).

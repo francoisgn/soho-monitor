@@ -37,7 +37,10 @@ public enum UniFiError: Error, Sendable, Equatable {
         case .serverError(let status): "the console failed to answer (HTTP \(status))"
         case .siteNotFound(nil, _): "the console lists no site for this API key"
         case .siteNotFound(let name?, let available):
-            "site \"\(name)\" not found on the console; available: \(available.joined(separator: ", "))"
+            available.isEmpty
+                ? "site \"\(name)\" (unifi.site) not found: the console lists no site for this API key"
+                : "site \"\(name)\" (unifi.site) not found on the console; available: "
+                    + available.joined(separator: ", ")
         case .invalidResponse(let detail): "unexpected answer from the console (\(detail))"
         }
     }

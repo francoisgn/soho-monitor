@@ -9,12 +9,14 @@ import Testing
     private let devices = "/v1/sites/\(UniFiFixtures.id(1))/devices"
     private let statistics = "/v1/sites/\(UniFiFixtures.id(1))/devices/\(UniFiFixtures.id(11))/statistics/latest"
 
-    private func fetcher(apiKey: Result<String, UniFiError> = .success("KEY"), historyCapacity: Int = 120)
-        -> UniFiFetcher
-    {
+    private func fetcher(
+        apiKey: Result<String, UniFiError> = .success("KEY"), historyCapacity: Int = 120,
+        site: String? = nil, sections: Set<UniFiSectionKind> = Set(UniFiSectionKind.allCases)
+    ) -> UniFiFetcher {
         let client = UniFiClient(
             baseURL: URL(string: "https://console.example.test")!, apiKey: { apiKey }, transport: transport)
-        return UniFiFetcher(client: client, trust: { .trusted }, historyCapacity: historyCapacity)
+        return UniFiFetcher(
+            client: client, trust: { .trusted }, site: site, sections: sections, historyCapacity: historyCapacity)
     }
 
     private func scriptFixtures() throws {
@@ -59,7 +61,7 @@ import Testing
         try scriptFixtures()
         let fetcher = fetcher()
         let snapshot = try await fetcher.fetch().get()
-        #expect(snapshot.devices?.adopted == 4)
+        #expect(snapshot.devices.value?.adopted == 4)
         #expect(
             UniFiSnapshot(internet: snapshot.internet, trust: snapshot.trust)
                 == UniFiSnapshot(
@@ -103,6 +105,15 @@ import Testing
         #expect(try await fetcher().fetch().get().internet == .absent)
         // No gateway statistics: the access point is only asked for its uptime, like any other device.
         #expect(!paths.contains(statistics))
+    }
+
+    /// Only the Internet section asked for, and no gateway: the card needs a line of its own.
+    @Test func aSnapshotWithNothingToShowSaysSo() async throws {
+        try scriptFixtures()
+        scriptDevices([(12, "ONLINE", "accessPoint")])
+        #expect(try await fetcher(sections: [.wan]).fetch().get().showsNothing)
+        #expect(try await !fetcher(sections: [.wan, .clients]).fetch().get().showsNothing)
+        #expect(!UniFiSnapshot(internet: .unavailable("HTTP 500")).showsNothing)
     }
 
     @Test func aCutDeviceListWithoutGatewayIsNotASiteWithoutGateway() async throws {
@@ -193,7 +204,7 @@ import Testing
         let list = Result<HTTPResponse, TransportError>.success(
             HTTPResponse(status: 200, body: try UniFiFixtures.data("devices")))
         transport.on(devices, list, .success(HTTPResponse(status: 404, body: Data())), list)
-        let fetcher = fetcher()
+        let fetcher = fetcher(sections: [.wan, .devices])
         _ = try await fetcher.fetch().get()
         guard case .failure(.failed) = await fetcher.fetch() else {
             Issue.record("expected a failed cycle")
@@ -203,6 +214,130 @@ import Testing
         // The other devices' calls are left out: this test is about the site and the list.
         #expect(paths.filter { [sites, devices].contains($0) } == [sites, devices, devices, sites, devices])
     }
+
+    // MARK: Sections and site
+
+    private var pending: String { "/v1/pending-devices" }
+    private var clients: String { "/v1/sites/\(UniFiFixtures.id(1))/clients" }
+
+    @Test func theInternetSectionAloneReadsTheDeviceListAndTheGateway() async throws {
+        try scriptFixtures()
+        let snapshot = try await fetcher(sections: [.wan]).fetch().get()
+        #expect(paths == [sites, devices, statistics])
+        #expect(snapshot.internet.value?.download?.bitsPerSecond == 34_000_000)
+        #expect(snapshot.devices == .off)
+        #expect(snapshot.clients == .off)
+    }
+
+    @Test func theClientsSectionAloneCostsOneCallPerCycle() async throws {
+        try scriptFixtures()
+        let fetcher = fetcher(sections: [.clients])
+        _ = await fetcher.fetch()
+        let snapshot = try await fetcher.fetch().get()
+        #expect(paths == [sites, clients, clients])
+        #expect(snapshot.clients.value?.total == 5)
+        #expect(snapshot.internet == .off)
+        #expect(snapshot.devices == .off)
+    }
+
+    /// The gateway is then asked for its uptime, like any other device, and its rates are not shown.
+    @Test func theDevicesSectionAloneShowsEveryUptime() async throws {
+        try scriptFixtures()
+        let snapshot = try await fetcher(sections: [.devices]).fetch().get()
+        #expect(!paths.contains(clients))
+        #expect(paths.filter { $0.hasSuffix("/statistics/latest") }.count == 2)
+        #expect(snapshot.internet == .off)
+        #expect(snapshot.devices.value?.rows.last { $0.name == "Gateway" }?.uptimeSeconds != nil)
+    }
+
+    @Test(arguments: [403, 404, 500])
+    func aRefusedDeviceListLeavesTheClients(status: Int) async throws {
+        try scriptFixtures()
+        transport.on(devices, status: status)
+        let snapshot = try await fetcher().fetch().get()
+        #expect(snapshot.internet.unavailableReason?.contains("\(status)") == true)
+        #expect(snapshot.devices.unavailableReason?.contains("\(status)") == true)
+        #expect(snapshot.clients.value?.total == 5)
+        #expect(paths == [sites, devices, clients])
+    }
+
+    /// Nothing to show: the poller must back off (or stop, on a key that may read nothing), not ask at full speed.
+    @Test func aCycleThatReadsNothingIsAFailure() async throws {
+        try scriptFixtures()
+        for path in [devices, clients] { transport.on(path, status: 500) }
+        #expect(await fetcher().fetch() == .failure(.failed(UniFiError.serverError(status: 500).message)))
+        #expect(
+            await fetcher(sections: [.clients]).fetch()
+                == .failure(.failed(UniFiError.serverError(status: 500).message)))
+        for path in [devices, clients] { transport.on(path, status: 403) }
+        #expect(await fetcher().fetch() == .failure(.authFailed(UniFiError.authFailed(status: 403).message)))
+    }
+
+    @Test func aFailedClientListAloneAsksForTheSiteAgain() async throws {
+        try scriptFixtures()
+        let list = Result<HTTPResponse, TransportError>.success(
+            HTTPResponse(status: 200, body: try UniFiFixtures.data("clients")))
+        transport.on(clients, .success(HTTPResponse(status: 404, body: Data())), list)
+        let fetcher = fetcher(sections: [.clients])
+        _ = await fetcher.fetch()
+        _ = try await fetcher.fetch().get()
+        #expect(paths == [sites, clients, sites, clients])
+    }
+
+    @Test func theConfiguredSiteIsTheOneRead() async throws {
+        try scriptFixtures()
+        transport.on(
+            sites, status: 200,
+            body: """
+                {"totalCount":2,"data":[{"id":"\(UniFiFixtures.id(9))","name":"Cabin","internalReference":"c"},\
+                {"id":"\(UniFiFixtures.id(1))","name":"Main Office","internalReference":"default"}]}
+                """)
+        for site in ["Main Office", UniFiFixtures.id(1)] {
+            _ = try await fetcher(site: site, sections: [.clients]).fetch().get()
+        }
+        #expect(paths == [sites, clients, sites, clients])
+    }
+
+    @Test func anUnknownSiteFailsWithTheAvailableOnesAndReadsNothingElse() async throws {
+        try scriptFixtures()
+        transport.on(
+            sites, status: 200,
+            body: """
+                {"totalCount":1,"data":[{"id":"\(UniFiFixtures.id(9))","name":"Cabin","internalReference":"c"}]}
+                """)
+        #expect(
+            await fetcher(site: "Main Office").fetch()
+                == .failure(.failed("site \"Main Office\" (unifi.site) not found on the console; available: Cabin")))
+        #expect(paths == [sites])
+        #expect(
+            UniFiError.siteNotFound("Main Office", available: []).message
+                == "site \"Main Office\" (unifi.site) not found: the console lists no site for this API key")
+    }
+
+    /// Off the LAN: one request per cycle, spaced by the shared backoff.
+    @Test func timeoutsFollowTheBackoffWithOneRequestEach() async throws {
+        transport.on(sites, .failure(.unreachable("timed out")))
+        let clock = ManualClock()
+        let fetcher = fetcher()
+        let poller = RemotePoller<UniFiSnapshot, ManualClock>(
+            policy: RemotePollPolicy(interval: .seconds(30)), clock: clock,
+            now: { Date(timeIntervalSince1970: clock.now.offset.seconds) }, random: { 0 },
+            fetch: { await fetcher.fetch() })
+        let token = await poller.acquire()
+        var waits: [Duration] = []
+        for _ in 1...6 {
+            await clock.waitForSleeper()
+            let due = try #require(await poller.nextAttempt)
+            waits.append(clock.now.duration(to: due))
+            #expect(transport.requests.count == waits.count)
+            clock.advance(by: waits[waits.count - 1])
+        }
+        #expect(waits == [30, 60, 120, 240, 480, 600].map { Duration.seconds($0) })
+        #expect(await poller.state == .unreachable(since: Date(timeIntervalSince1970: 0), reason: "timed out"))
+        await poller.release(token)
+    }
+
+    // MARK: TLS
 
     @Test func theTLSRefusalIsKeptUntilTheNextOutcome() async throws {
         try scriptFixtures()
@@ -272,7 +407,8 @@ import Testing
         let client = UniFiClient(
             baseURL: UniFiConfig(host: "console.example.test").baseURL, apiKey: { .success("demo") },
             transport: transport)
-        let devices = try #require(try await UniFiFetcher(client: client, trust: { nil }).fetch().get().devices)
+        let devices = try #require(
+            try await UniFiFetcher(client: client, trust: { nil }).fetch().get().devices.value)
         #expect(devices.rows.map(\.name) == ["Access Point", "AP-TEST", "Old Switch", "Gateway", "Office AP"])
         #expect(devices.rows.suffix(2).map(\.statusText) == ["1 d 2 h", "14 d 7 h"])
     }
