@@ -361,7 +361,6 @@ import Testing
             now: { Date(timeIntervalSince1970: clock.now.offset.seconds) }, random: { 0 }, fetch: { await fetch() })
     }
 
-    /// Waits in real time, at most 5 s: a regression fails with its name instead of hanging the run.
     @Test func aCycleInFlightWhenThePanelGoesOffScreenFinishesAndIsKept() async {
         let fetch = GatedFetch()
         let poller = poller(fetch)

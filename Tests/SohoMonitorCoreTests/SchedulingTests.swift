@@ -4,7 +4,6 @@ import Testing
 
 @testable import SohoMonitorCore
 
-/// Waits in real time, at most 5 s, for `condition`: a regression then fails with its name instead of hanging.
 @Suite(.timeLimit(.minutes(1))) struct BroadcastTests {
     @Test func aReaderGetsTheCurrentValueAtOnceThenEveryChange() async {
         let broadcast = Broadcast(0)
