@@ -29,7 +29,10 @@ final class FakeRunner: CommandRunning, @unchecked Sendable {
 
 struct FakePaths: PathResolving {
     var matches: [String: [String]]
-    func resolve(_ pattern: String) -> [String] { matches[pattern] ?? [] }
+    var refusals: [String: PathResolution] = [:]
+    func resolve(_ pattern: String) -> PathResolution {
+        refusals[pattern] ?? PathResolution(paths: matches[pattern] ?? [])
+    }
 }
 
 private func out(_ stdout: String, _ stderr: String = "", status: Int32 = 0) -> CommandOutput {
@@ -150,6 +153,22 @@ private let diskutilOutputs: [String: CommandOutput] = [
                 == "not readable by your user: ~/Library/Application Support/Vendor/…/1234.run")
     }
 
+    @Test func aRefusalMetWhileResolvingShowsTheFullDiskAccessBlock() async throws {
+        // The resolver is faked: a real EPERM would need a sandbox. Nothing matched, so du never runs.
+        let scanner = DiskScanner(
+            runner: FakeRunner(diskutilOutputs),
+            paths: FakePaths(
+                matches: [:], refusals: ["~/Library/Mail/V*": PathResolution(fullDiskAccessDenied: true)]))
+        let s = try await scanner.scan(
+            DiskConfig(categories: [
+                DiskCategory(group: "Mail", label: "Mail", source: .paths(["~/Library/Mail/V*"]))
+            ]))
+        #expect(
+            s.categories[0]
+                == CategoryUsage(group: "Mail", label: "Mail", bytes: 0, partial: true, fullDiskAccessDenied: true))
+        #expect(DiskPresentation(snapshot: s).refusedByMacOS)
+    }
+
     @Test func diskutilFailureFailsTheScan() async {
         var outputs = diskutilOutputs
         outputs[FakeRunner.key("/usr/sbin/diskutil", ["info", "-plist", "/"])] = out("", "boom", status: 1)
@@ -202,9 +221,100 @@ final class SteppingClock: @unchecked Sendable {
         }
         let home = root.path
         let resolver = GlobPathResolver(home: home)
-        #expect(resolver.resolve("~/Cloud/Dropbox*") == ["\(home)/Cloud/Dropbox", "\(home)/Cloud/Dropbox (Team)"])
-        #expect(resolver.resolve("~/Cloud/OneDrive") == ["\(home)/Cloud/OneDrive"])
-        #expect(resolver.resolve("~/Cloud/Missing").isEmpty)
-        #expect(resolver.resolve("~/Nope*").isEmpty)
+        #expect(
+            resolver.resolve("~/Cloud/Dropbox*").paths == ["\(home)/Cloud/Dropbox", "\(home)/Cloud/Dropbox (Team)"])
+        #expect(resolver.resolve("~/Cloud/OneDrive").paths == ["\(home)/Cloud/OneDrive"])
+        #expect(resolver.resolve("~/Cloud/Missing") == PathResolution())
+        #expect(resolver.resolve("~/Nope*") == PathResolution())
+    }
+}
+
+@Suite struct PathResolutionTests {
+    @Test func onlyRefusalsAreKept() {
+        var resolution = PathResolution()
+        for code in [ENOENT, ENOTDIR, ELOOP] { resolution.refuse("/a", code: code) }
+        #expect(resolution == PathResolution())
+        resolution.refuse("/a", code: EPERM)
+        #expect(resolution == PathResolution(fullDiskAccessDenied: true))
+        resolution.refuse("/b", code: EACCES)
+        resolution.refuse("/b", code: EACCES)
+        #expect(resolution == PathResolution(fullDiskAccessDenied: true, unreadable: ["/b"]))
+    }
+
+    @Test func parentsAreTheProperPrefixes() {
+        #expect(GlobPathResolver.parents(of: "/a/*/c") == ["/a", "/a/*"])
+        #expect(GlobPathResolver.parents(of: "a/b") == ["a"])
+        #expect(GlobPathResolver.parents(of: "/").isEmpty)
+    }
+}
+
+/// Real `glob` on a temporary folder with refused folders inside; `du` is faked and never needed.
+@Suite struct RefusedGlobTests {
+    /// Runs `body` on a fresh tree, the given modes applied, then restores them and removes it.
+    private func withTree(
+        folders: [String], modes: [String: Int], _ body: (String) async throws -> Void
+    ) async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent("soho-refused-\(UUID().uuidString)").path
+        defer {
+            for folder in modes.keys {
+                try? files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: "\(root)/\(folder)")
+            }
+            try? files.removeItem(atPath: root)
+        }
+        for folder in folders {
+            try files.createDirectory(atPath: "\(root)/\(folder)", withIntermediateDirectories: true)
+        }
+        for (folder, mode) in modes {
+            try files.setAttributes([.posixPermissions: mode], ofItemAtPath: "\(root)/\(folder)")
+        }
+        try await body(root)
+    }
+
+    private func category(_ pattern: String, home: String) async throws -> CategoryUsage {
+        let scanner = DiskScanner(runner: FakeRunner(diskutilOutputs), paths: GlobPathResolver(home: home))
+        let snapshot = try await scanner.scan(
+            DiskConfig(categories: [DiskCategory(group: "G", label: "L", source: .paths([pattern]))]))
+        return snapshot.categories[0]
+    }
+
+    private func refused(_ folders: [String]) -> CategoryUsage {
+        CategoryUsage(group: "G", label: "L", bytes: 0, partial: true, unreadable: folders)
+    }
+
+    @Test(arguments: ["~/locked/*", "~/locked/V*", "~/locked/*/data", "~/locked/sub"])
+    func aPatternBelowALockedFolderIsPartialAndNamesIt(pattern: String) async throws {
+        try await withTree(folders: ["locked/sub"], modes: ["locked": 0o000]) { home in
+            let found = try await category(pattern, home: home)
+            #expect(found == refused(["\(home)/locked"]))
+        }
+    }
+
+    /// Readable but not searchable: `glob` reports nothing at all, the entries just cannot be looked up.
+    @Test(arguments: ["~/listed/*", "~/listed/sub", "~/*/sub"])
+    func anUnsearchableFolderIsPartialToo(pattern: String) async throws {
+        try await withTree(folders: ["listed/sub"], modes: ["listed": 0o644]) { home in
+            let found = try await category(pattern, home: home)
+            #expect(found == refused(["\(home)/listed"]))
+        }
+    }
+
+    /// Searchable but not listable: a literal path below it works, a wildcard cannot, and only `glob` can tell.
+    @Test func anUnlistableFolderUnderAWildcardIsPartialToo() async throws {
+        try await withTree(folders: ["unlisted/sub"], modes: ["unlisted": 0o311]) { home in
+            let found = try await category("~/unlisted/*", home: home)
+            #expect(found == refused(["\(home)/unlisted"]))
+        }
+    }
+
+    @Test(arguments: [
+        "~/open/missing*", "~/missing/*", "~/file/*", "~/file/sub", "~/open/*/nothing", "~/searchable/nothing",
+    ])
+    func aPatternThatMatchesNothingStaysSilent(pattern: String) async throws {
+        try await withTree(folders: ["open/a", "searchable"], modes: ["searchable": 0o311]) { home in
+            _ = FileManager.default.createFile(atPath: "\(home)/file", contents: Data())
+            let found = try await category(pattern, home: home)
+            #expect(found == CategoryUsage(group: "G", label: "L", bytes: 0))
+        }
     }
 }
