@@ -28,6 +28,7 @@
     ".harness/docs/lessons-inventory.md",
     ".harness/hooks/pre-commit-secrets.sh",
     ".harness/scripts/archive-artifact.py",
+    ".harness/scripts/claude-api.py",
     ".harness/scripts/compliance-plan.py",
     ".harness/scripts/decisions-check.py",
     ".harness/scripts/diagrams-render.py",
