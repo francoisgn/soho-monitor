@@ -240,6 +240,28 @@ import Testing
         #expect(await fetcher.lastTLSFailure?.presented == presented)
         #expect(TLSFailure.certificateMismatch(presented: presented).message.contains(presented.description))
     }
+
+    /// A package restarting or updating is missing from the discovery for a while: its section comes back.
+    @Test func anAPIMissingForAWhileIsAskedAgainAfterTenMinutes() async throws {
+        let transport = try nas()
+        let clock = TestNow()
+        let fetcher = fetcher(transport, clock: clock)
+        #expect(try await fetcher.fetch().get().containers.value != nil)
+        let without = Self.info.replacingOccurrences(
+            of: #""SYNO.Docker.Container":{"maxVersion":1,"minVersion":1,"path":"entry.cgi","requestFormat":"JSON"}"#,
+            with: #""SYNO.Other":{"maxVersion":1,"minVersion":1,"path":"entry.cgi"}"#)
+        transport.replace("SYNO.API.Info query", json: without)
+        transport.replace("SYNO.Docker.Container list", json: DSMFixtures.error(102))
+        #expect(try await fetcher.fetch().get().containers == .absent)
+        transport.replace("SYNO.API.Info query", json: Self.info)
+        transport.replace("SYNO.Docker.Container list", json: try NASFixtures.text(NASFixtures.docker))
+        let queries = transport.requests("SYNO.API.Info query").count
+        clock.advance(by: 599)
+        #expect(try await fetcher.fetch().get().containers == .absent)
+        #expect(transport.requests("SYNO.API.Info query").count == queries)
+        clock.advance(by: 1)
+        #expect(try await fetcher.fetch().get().containers.value != nil)
+    }
 }
 
 /// A settable "now" for the update interval.

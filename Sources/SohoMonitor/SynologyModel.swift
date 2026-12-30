@@ -34,6 +34,8 @@ final class SynologyModel {
     @ObservationIgnored var presentSetup: () -> Void = {}
     /// Session cache in front of the Keychain: a secret is read at most once per session.
     @ObservationIgnored let secrets: SecretCache
+    /// Discovery cache of the NAS, and the DSM clients to log out at quit.
+    @ObservationIgnored private let dsm = DSMSessionStore()
 
     @ObservationIgnored private var poller: RemotePoller<NASSnapshot, ContinuousClock>?
     @ObservationIgnored private var fetcher: NASFetcher?
@@ -98,7 +100,7 @@ final class SynologyModel {
             demoDirectory == nil
             ? SynologyConnection.password(item: config.keychainItem, secrets: secrets) : Self.demoPassword()
         let client = DSMClient(
-            baseURL: config.baseURL, account: config.user, password: password, transport: transport)
+            baseURL: config.baseURL, account: config.user, password: password, transport: transport, store: dsm)
         let fetcher = NASFetcher(config: config, client: client, trust: { transport.trustState })
         let poller = RemotePoller<NASSnapshot, ContinuousClock>(
             policy: RemotePollPolicy(interval: .seconds(config.intervalSeconds)), clock: ContinuousClock(),
@@ -145,12 +147,18 @@ final class SynologyModel {
 
     var isEnabled: Bool { config != nil }
 
+    /// At quit: logs out the open DSM sessions, `DSMSessionStore.quitTimeout` at most.
+    func closeSessions() {
+        dsm.closeAllAndWait()
+    }
+
     func apply(_ config: SynologyConfig?) {
         guard config != self.config else { return }
         let itemChanged = config?.keychainItem != self.config?.keychainItem
         let hostChanged =
             config?.host != self.config?.host || config?.port != self.config?.port || config?.tls != self.config?.tls
         self.config = config
+        dsm.forgetDiscovery()
         savedTestState.reset()
         // The TLS state is known only after a connection (Test, Save; the data cards' polling, #27, will refresh it
         // at each cycle); it stays valid while the host and its policy do not change.
@@ -189,7 +197,7 @@ final class SynologyModel {
     /// `Test connection`: discovery, login with the typed password, logout. Nothing is saved.
     func test(password: String) async -> Result<TLSTrustState, DSMError> {
         guard let config else { return .failure(.needsSetup) }
-        let result = await Self.test(config: config, password: password)
+        let result = await Self.test(config: config, password: password, store: dsm)
         if case .success(let state) = result { lastTrust = state }
         return result
     }
@@ -197,7 +205,7 @@ final class SynologyModel {
     /// `Save`: the same test, then the Keychain only if it passed.
     func save(password: String) async -> CredentialSetupOutcome {
         guard let config else { return .testFailed(.needsSetup) }
-        let outcome = await Self.testThenSave(config: config, password: password, secrets: secrets)
+        let outcome = await Self.testThenSave(config: config, password: password, secrets: secrets, store: dsm)
         if case .saved(let state) = outcome {
             lastTrust = state
             credentials = .saved
@@ -232,7 +240,7 @@ final class SynologyModel {
     func testSavedPassword() async -> SavedPasswordTestReply {
         guard let config else { return .done(.failure(.needsSetup)) }
         guard let ticket = savedTestState.begin() else { return .alreadyRunning }
-        let result = await Self.testSaved(config: config, secrets: secrets)
+        let result = await Self.testSaved(config: config, secrets: secrets, store: dsm)
         let reply = savedTestState.finish(ticket, with: result)
         guard reply != .overtaken else { return reply }
         switch result {
@@ -263,32 +271,26 @@ final class SynologyModel {
     }
 
     // Off the main actor: the network exchange and the Keychain read or write (which may prompt).
-    private nonisolated static func test(config: SynologyConfig, password: String) async
+    private nonisolated static func test(config: SynologyConfig, password: String, store: DSMSessionStore) async
         -> Result<TLSTrustState, DSMError>
     {
         await SynologyConnection.test(
-            config: config, password: password, transport: SynologyConnection.transport(for: config))
+            config: config, password: password, transport: SynologyConnection.transport(for: config), store: store)
     }
 
-    private nonisolated static func testSaved(config: SynologyConfig, secrets: SecretCache) async
-        -> Result<TLSTrustState, DSMError>
+    private nonisolated static func testSaved(config: SynologyConfig, secrets: SecretCache, store: DSMSessionStore)
+        async -> Result<TLSTrustState, DSMError>
     {
         await CredentialSetup.testSaved(
             item: config.keychainItem, secrets: secrets,
-            test: { saved in
-                await SynologyConnection.test(
-                    config: config, password: saved, transport: SynologyConnection.transport(for: config))
-            })
+            test: { saved in await test(config: config, password: saved, store: store) })
     }
 
-    private nonisolated static func testThenSave(config: SynologyConfig, password: String, secrets: SecretCache)
-        async -> CredentialSetupOutcome
-    {
+    private nonisolated static func testThenSave(
+        config: SynologyConfig, password: String, secrets: SecretCache, store: DSMSessionStore
+    ) async -> CredentialSetupOutcome {
         await CredentialSetup.testThenSave(
             password: password, item: config.keychainItem, store: secrets,
-            test: { typed in
-                await SynologyConnection.test(
-                    config: config, password: typed, transport: SynologyConnection.transport(for: config))
-            })
+            test: { typed in await test(config: config, password: typed, store: store) })
     }
 }

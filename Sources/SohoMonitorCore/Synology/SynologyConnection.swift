@@ -15,20 +15,24 @@ public enum SynologyConnection {
         }
     }
 
-    /// `Test connection` of the credential sheet: discovery, login with the typed password, logout. On success, the
-    /// TLS state of the connection (for its warning).
-    public static func test(config: SynologyConfig, password: String, transport: any HTTPTransport) async
-        -> Result<TLSTrustState, DSMError>
-    {
+    /// `Test connection` of the credential sheet: discovery (unless `store` has it), login with the typed password.
+    /// On success, the TLS state of the connection (for its warning), at once: the logout runs afterwards, best
+    /// effort, and quitting waits for it (`DSMSessionStore`).
+    public static func test(
+        config: SynologyConfig, password: String, transport: any HTTPTransport,
+        store: DSMSessionStore = DSMSessionStore()
+    ) async -> Result<TLSTrustState, DSMError> {
         let client = DSMClient(
-            baseURL: config.baseURL, account: config.user, password: { .success(password) }, transport: transport)
+            baseURL: config.baseURL, account: config.user, password: { .success(password) }, transport: transport,
+            store: store)
         do {
             try await client.login()
         } catch {
             return .failure(error)
         }
-        await client.logout()
-        return .success(transport.trustState ?? .trusted)
+        let trust = transport.trustState ?? .trusted
+        Task { await client.close() }
+        return .success(trust)
     }
 
     /// A transport for this NAS: its host, port and TLS policy.
