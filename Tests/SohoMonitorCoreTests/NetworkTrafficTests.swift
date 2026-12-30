@@ -321,6 +321,8 @@ private final class Playback: Sendable {
         #expect(state.network.display.header.figure == "↓ 8.0 Mbps")
         #expect(state.network.history == [1_000_000])
         #expect(state.setRateUnit(.bits) == [])
+        _ = state.apply(Self.sample(NetworkRate(download: 2_000_000, upload: 0)))
+        #expect(state.network.display.header.figure == "↓ 16.0 Mbps")
     }
 
     @Test func bothLinesShareOneScaleWithAFloor() {

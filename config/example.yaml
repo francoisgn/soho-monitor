@@ -121,7 +121,7 @@ disk:
     - group: Caches
       paths: [~/Library/Caches]
 
-# System cards (optional, as is every key).
+# System cards (optional, as is every key; a section left without any key is an error: remove it too).
 system:
   network:
     # Unit of the network card's rates: `bytes` (KB/s, MB/s, GB/s) or `bits` (kbps, Mbps, Gbps).

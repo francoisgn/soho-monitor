@@ -5,8 +5,8 @@
 <h1 align="center">SoHo Monitor</h1>
 
 <p align="center">
-  <strong>A native macOS system monitor for a small office or home office: your disk by your own categories, live CPU and memory, the NAS and your Claude plan usage.</strong><br>
-  <sub>disk usage by category · live CPU and memory · Synology NAS card · Claude plan usage · menu bar extra and Liquid Glass desktop panel</sub>
+  <strong>A native macOS system monitor for a small office or home office: your disk by your own categories, live CPU, memory and network, the NAS and your Claude plan usage.</strong><br>
+  <sub>disk usage by category · live CPU, memory and network · Synology NAS card · Claude plan usage · menu bar extra and Liquid Glass desktop panel</sub>
 </p>
 
 <p align="center">
@@ -172,7 +172,7 @@ Three glass cards above the disk card on the desktop panel, CPU and memory side 
     a bridge or a virtual machine passes through it, and would be counted twice. With a VPN, the figures are those of
     the encrypted traffic. Traffic on a second connected interface is not shown.
   - Rates are byte deltas of `getifaddrs` over the elapsed time. macOS gives an app 32-bit counters, which wrap every
-    4 GB: handled. After a wake, a hidden panel or a change of interface, the rate starts again from two new samples.
+    4 GB: handled, within what the link speed allows (a counter that restarts can still, rarely, pass for a wrap). After a wake, a hidden panel or a change of interface, the rate starts again from two new samples.
   - Unit: `system.network.rate_unit` in the configuration, `bytes` (default: KB/s, MB/s, GB/s) or `bits` (kbps, Mbps,
     Gbps), decimal.
   - The addresses are shown on the card only: never logged, saved or sent. No permission is needed.
