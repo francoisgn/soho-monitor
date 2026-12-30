@@ -93,21 +93,47 @@ jobs:
           STATUS: ${{ steps.sync.outputs.status }}
           GH_TOKEN: ${{ env.TOKEN }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           BASE=$(jq -r '.integration_branch // empty' .harness/config.json 2>/dev/null || true)
           BASE=${BASE:-$DEFAULT_BRANCH}
           BRANCH="chore/harness-sync-$TAG"
-          # Any PR from the branch (open, closed or merged) means the operator has this version in hand: no new PR.
-          PR_STATE=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state all --json state --jq '.[0].state // ""')
-          if [ "$PR_STATE" = "OPEN" ]; then
+          # Only PRs from a branch of THIS repository count (a fork's PR from a same-named branch says nothing about this
+          # repository). The name may carry a `-<run id>` suffix (digits only): a re-offer, below. `v1.0.1-` never matches
+          # `v1.0.10`. The query is by head branch, server-side, never a window over the repository's recent PRs: a busy
+          # repository would push the sync PR out of it. Candidates: the base name (a merged PR's branch is often deleted)
+          # and every re-offer branch still on the remote; each is queried by itself.
+          REMOTE=$(git ls-remote --heads "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH" "$BRANCH-*" | sed 's#^.*refs/heads/##')
+          echo "[]" > "$RUNNER_TEMP/prs.json"
+          for CANDIDATE in $(printf '%s\n%s\n' "$BRANCH" "$REMOTE" | sed '/^$/d' | sort -u); do
+            gh pr list --repo "$GITHUB_REPOSITORY" --state all --head "$CANDIDATE" --limit 100 \
+              --json state,headRefName,isCrossRepository > "$RUNNER_TEMP/one.json"
+            jq -s 'add' "$RUNNER_TEMP/prs.json" "$RUNNER_TEMP/one.json" > "$RUNNER_TEMP/all.json"
+            mv "$RUNNER_TEMP/all.json" "$RUNNER_TEMP/prs.json"
+          done
+          PRS=$(jq -c --arg b "$BRANCH" '[.[] | select(.isCrossRepository == false and (.headRefName == $b or (.headRefName | startswith($b + "-") and (ltrimstr($b + "-") | test("^[0-9]+$")))))]' "$RUNNER_TEMP/prs.json")
+          if [ "$(jq 'map(select(.state == "OPEN")) | length' <<<"$PRS")" -gt 0 ]; then
             echo "::notice::A PR from $BRANCH is already open."; exit 0
-          elif [ -n "$PR_STATE" ]; then
-            echo "::notice::A PR from $BRANCH was already $PR_STATE: no new PR for $TAG."; exit 0
           fi
-          # No PR. Branch already there = an earlier run pushed it and `gh pr create` failed: create the PR, no new push.
-          if git ls-remote --exit-code --heads "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH" >/dev/null; then
-            echo "::notice::$BRANCH exists without a PR: creating it (the body below comes from this run's log)."
+          # Only an OPEN PR acknowledges the tag for good. A MERGED PR whose tag is not in .harness/VERSION was reverted: the
+          # tag is offered again. A PR CLOSED without merge is a refusal, kept for the weekly schedule (no new PR every Monday)
+          # but not for a manual run, which is an explicit request. Either way the new PR comes from a fresh branch. A
+          # MERGED PR next to a closed one wins: the revert shows the tag is wanted, so the schedule offers it again.
+          REOFFER=false
+          if [ "$(jq 'length' <<<"$PRS")" -gt 0 ]; then
+            if [ "$(jq 'map(select(.state == "CLOSED")) | length' <<<"$PRS")" -gt 0 ] && [ "$(jq 'map(select(.state == "MERGED")) | length' <<<"$PRS")" -eq 0 ] && [ "${EVENT_NAME:-}" != "workflow_dispatch" ]; then
+              echo "::notice::A PR from $BRANCH was closed without merge: no new PR for $TAG (run this workflow by hand to offer it again)."; exit 0
+            fi
+            REOFFER=true
+            BRANCH="$BRANCH-$GITHUB_RUN_ID"
+            echo "::notice::An earlier PR for $TAG was closed or reverted: offering it again from $BRANCH."
+          fi
+          # No open PR. Branch already there = an earlier run pushed it and `gh pr create` failed: create the PR, no new push.
+          RETRY=false
+          if [ "$REOFFER" = false ] && grep -qxF "$BRANCH" <<<"$REMOTE"; then
+            RETRY=true
+            echo "::notice::$BRANCH exists without a PR: creating it (an earlier run built it; this run's log is not put in the body)."
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -119,9 +145,67 @@ jobs:
           {
             echo "Update of the [Belayline](https://github.com/${HARNESS_REPO}) harness to \`$TAG\`: see the harness CHANGELOG for details."
             echo
-            if [ "$STATUS" = 3 ]; then echo "🟠 **Conflicts**: harness files modified locally were left as they are (log below)."; echo; fi
-            if [ "$SYNC_WORKFLOWS" != "true" ]; then echo "🟠 Files under \`.github/workflows/\` not touched: update the \`@$TAG\` references of \`harness.yml\` by hand."; echo; fi
-            echo '```'; sed 's/`//g' "$RUNNER_TEMP/sync.log"; echo '```'
+            if [ "$RETRY" = true ]; then
+              # The branch comes from an earlier run: this run's sync result (conflicts, skipped workflows, log) describes
+              # a different working tree, so none of it is reported here.
+              echo "🟠 This branch was pushed by an earlier run whose pull request could not be created. This PR was opened by a later run and does not reproduce that run's sync log: the diff of the PR is the source of truth. Re-run \`harness-sync.sh\` at \`$TAG\` to see the report."
+            else
+              if [ "$STATUS" = 3 ]; then echo "🟠 **Conflicts**: harness files modified locally were left as they are (log below)."; echo; fi
+              if [ "$SYNC_WORKFLOWS" != "true" ]; then echo "🟠 Files under \`.github/workflows/\` not touched (\`--skip-workflows\`): update the \`@$TAG\` references of \`harness.yml\` and \`harness-pr.yml\` by hand, or this PR brings none of the reusable workflows' fixes. Set the repository variable \`HARNESS_SYNC_WORKFLOWS\` to \`true\` to have the sync bump those references."; echo; fi
+              # A seeded file is NEVER created by this sync: it always runs with `--skip-seed` (seed mode is
+              # all-or-nothing and would re-create every project file the repository deleted on purpose). A workflow
+              # added by a harness release therefore has to be copied by hand; say so while it is missing.
+              if [ -f .github/workflows/harness.yml ] && [ ! -f .github/workflows/harness-pr.yml ]; then
+                echo "🟠 **\`.github/workflows/harness-pr.yml\` is missing**: harness 1.1.0 moved the \`pr\`, \`gate\` and \`steward\` jobs into that seeded workflow (#313). No **automatic** sync creates it — this one always runs with \`--skip-seed\`, and \`HARNESS_SYNC_WORKFLOWS\` only bumps references. Copy \`templates/.github/workflows/harness-pr.yml\` from the harness, or run \`harness-sync.sh\` yourself without \`--skip-seed\` (a local run does create it, together with every other seeded file this repository deleted or never took, unless they are listed under \`exclude\` in \`.harness/config.json\`), in the same PR as the edit of your own \`harness.yml\` (CHANGELOG entry for #313)."; echo
+              fi
+              # #313: harness.yml is a seeded project file the sync never rewrites. While its `pull_request` trigger
+              # still carries a metadata action, a title, body or label edit decides its required checks, and the
+              # sync alone cannot say so. The grep is on the trigger, not on a guard: that is the whole rule.
+              # The awk strips CRs, comments and quotes, then prints the `types:` of the `pull_request` (and
+              # `pull_request_target`) triggers, at any indentation: inline list (wrapped over several lines
+              # included), scalar, block list indented under `types:` or at its own indent (what many YAML
+              # emitters write), and flow mapping — `pull_request: {types: […]}`, `on: {pull_request: {types:
+              # […]}}` and a flow mapping opened on one line and closed on a later one. Only a real `types:` key
+              # is printed, so the `issues:` types, the explanations around them and a branch filter such as
+              # `branches: [types-closed]` never trip it, and a key merely ending in `pull_request` is not one
+              # (`my_pull_request: {…}`). It reads YAML line by line, not as a document: a workflow snippet
+              # inside a `run: |` block would be read as a trigger. It can only add a 🟠, never hide one.
+              # Tested with mawk, the runner's awk.
+              if [ -f .github/workflows/harness.yml ] && awk '
+                function braces(s,   t, n) { t = s; n = gsub(/\{/, "", t); t = s; return n - gsub(/\}/, "", t) }
+                function brackets(s,   t, n) { t = s; n = gsub(/\[/, "", t); t = s; return n - gsub(/\]/, "", t) }
+                function emit(s,   t) { t = s; if (match(t, /types[ \t]*:[ \t]*(\[[^]]*\]|[A-Za-z_][A-Za-z_]*)/)) print substr(t, RSTART, RLENGTH) }
+                { sub(/\r$/, ""); sub(/#.*/, ""); gsub(/["\047]/, ""); ind = match($0, /[^ \t]/) - 1; if (ind < 0) ind = -1 }
+                inflow { buf = buf " " $0; depth += braces($0); if (depth <= 0) { inflow = 0; emit(buf) } next }
+                inlist { print; ldepth += brackets($0); if (ldepth <= 0) inlist = 0; next }
+                /(^|[{,])[ \t]*pull_request(_target)?[ \t]*:[ \t]*\{/ {
+                  inpr = 0; intypes = 0
+                  buf = $0; sub(/^.*pull_request(_target)?[ \t]*:[ \t]*/, "", buf)
+                  depth = braces(buf)
+                  if (depth <= 0) emit(buf); else inflow = 1
+                  next
+                }
+                /^[ \t]*pull_request(_target)?[ \t]*:/ {
+                  prind = ind; inpr = 1; intypes = 0
+                  rest = $0; sub(/^[^:]*:/, "", rest)
+                  if (rest ~ /[^ \t]/) { emit(rest); inpr = 0 }
+                  next
+                }
+                inpr && ind >= 0 && ind <= prind { inpr = 0; intypes = 0 }
+                inpr && /^[ \t]*types[ \t]*:/ {
+                  intypes = 1; tind = ind
+                  rest = $0; sub(/^[^:]*:/, "", rest)
+                  if (rest ~ /[^ \t]/) { print rest; intypes = 0; ldepth = brackets(rest); if (ldepth > 0) inlist = 1 }
+                  next
+                }
+                inpr && intypes && ind > tind { print; next }
+                inpr && intypes && ind == tind && /^[ \t]*-/ { print; next }
+                inpr && ind >= 0 { intypes = 0 }
+              ' .github/workflows/harness.yml | grep -qE '\b(edited|labeled|unlabeled|closed)\b'; then
+                echo "🟠 **#313 not applied**: the \`pull_request\` trigger of your \`.github/workflows/harness.yml\` still lists \`edited\`, \`labeled\`, \`unlabeled\` or \`closed\`. That workflow owns your required \`docs / …\` and \`security / …\` checks, so a label or a body edit still decides them. Bumping the references does NOT fix it: see the CHANGELOG entry for #313 (copy \`harness-pr.yml\`, move \`pr\`, \`gate\` and \`steward\` into it, and cut the trigger down to the code actions)."; echo
+              fi
+              echo '```'; sed 's/`//g' "$RUNNER_TEMP/sync.log"; echo '```'
+            fi
             echo
             echo "Direct-PR: automatic update of the harness (tooling, nothing visible: no \`### Ledger\` section)."
           } > "$RUNNER_TEMP/body.md"
