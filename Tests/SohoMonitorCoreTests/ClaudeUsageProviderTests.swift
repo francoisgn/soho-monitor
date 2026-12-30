@@ -14,6 +14,7 @@ private final class FakeHelperRunner: EnvironmentCommandRunning, Sendable {
 
     private let calls = Mutex<[Call]>([])
     private let output: CommandOutput?
+    private let cancelled = Mutex(false)
 
     /// `output: nil` never answers: the call ends only when its task is cancelled.
     init(output: CommandOutput?) {
@@ -21,13 +22,20 @@ private final class FakeHelperRunner: EnvironmentCommandRunning, Sendable {
     }
 
     var recorded: [Call] { calls.withLock { $0 } }
+    /// The call that never answers was ended by a cancellation.
+    var wasCancelled: Bool { cancelled.withLock { $0 } }
 
     func run(_ executable: String, _ arguments: [String], environment: [String: String]) async throws
         -> CommandOutput
     {
         calls.withLock { $0.append(Call(executable: executable, arguments: arguments, environment: environment)) }
         guard let output else {
-            try await Task.sleep(for: .seconds(60))
+            do {
+                try await Task.sleep(for: .seconds(60))
+            } catch {
+                cancelled.withLock { $0 = true }
+                throw error
+            }
             throw CancellationError()
         }
         return output
@@ -99,13 +107,12 @@ private final class FakeHelperRunner: EnvironmentCommandRunning, Sendable {
         #expect(runner.recorded.isEmpty)
     }
 
+    /// The cancellation is asserted, not the elapsed time, which depends on the load (#73).
     @Test func aHelperThatDoesNotAnswerTimesOut() async {
         let runner = FakeHelperRunner(output: nil)
-        let clock = ContinuousClock()
-        let start = clock.now
         let result = await provider(runner, timeout: .milliseconds(200)).fetch(account)
         #expect(result == .failure(.timedOut(seconds: 0)))
-        #expect(clock.now - start < .seconds(10))
+        #expect(runner.wasCancelled)
     }
 
     @Test func aRunnerErrorIsAHelperFailure() async {

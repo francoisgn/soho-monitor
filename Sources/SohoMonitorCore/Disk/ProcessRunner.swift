@@ -22,10 +22,12 @@ public struct ProcessRunner: CommandRunning, EnvironmentCommandRunning {
         try await start(executable, arguments, environment: environment)
     }
 
-    /// `environment: nil` inherits the app's environment.
+    /// `environment: nil` inherits the app's environment. A task already cancelled starts no process and gets
+    /// `CancellationError`; a task cancelled later gets the output of the process it stopped.
     private func start(_ executable: String, _ arguments: [String], environment: [String: String]?) async throws
         -> CommandOutput
     {
+        try Task.checkCancellation()
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -44,7 +46,7 @@ public struct ProcessRunner: CommandRunning, EnvironmentCommandRunning {
                     do {
                         try process.run()
                         RunningProcesses.shared.insert(process)
-                        // Cancelled before the process existed: onCancel found nothing to stop.
+                        // Cancelled while waiting for this queue: onCancel found nothing to stop.
                         if cancelled.isSet { process.terminate() }
                     } catch {
                         continuation.resume(throwing: ProbeError.commandFailed("cannot run \(executable): \(error)"))
