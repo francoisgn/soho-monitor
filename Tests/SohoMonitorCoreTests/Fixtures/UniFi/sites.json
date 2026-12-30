@@ -1,0 +1,19 @@
+{
+  "offset": 0,
+  "limit": 200,
+  "count": 2,
+  "totalCount": 2,
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "internalReference": "default",
+      "name": "Main Site"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "internalReference": "site-two",
+      "name": "Second Site",
+      "futureField": true
+    }
+  ]
+}

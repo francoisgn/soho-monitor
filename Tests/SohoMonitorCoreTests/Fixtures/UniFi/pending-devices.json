@@ -1,0 +1,23 @@
+{
+  "offset": 0,
+  "limit": 200,
+  "count": 1,
+  "totalCount": 1,
+  "data": [
+    {
+      "macAddress": "00:00:5e:00:53:15",
+      "ipAddress": "192.0.2.21",
+      "model": "AP-TEST",
+      "state": "PENDING_ADOPTION",
+      "supported": true,
+      "firmwareVersion": "6.6.55",
+      "firmwareUpdatable": false,
+      "features": [
+        "accessPoint"
+      ],
+      "adoptionTargetSiteIds": [
+        "00000000-0000-4000-8000-000000000001"
+      ]
+    }
+  ]
+}

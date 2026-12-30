@@ -1,6 +1,6 @@
 import Foundation
 
-/// One form POST. Its descriptions show the method and path only: the fields and headers may hold a password, a
+/// One form POST, or one GET without a body. Its descriptions show the method and path only: the fields and headers may hold a password, a
 /// session id or a token, so a request can be logged or printed in a test failure without leaking them.
 public struct HTTPRequest: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     public var url: URL
@@ -9,7 +9,7 @@ public struct HTTPRequest: Sendable, CustomStringConvertible, CustomDebugStringC
     public var fields: [(name: String, value: String)]
     /// Seconds to wait for this request instead of the transport's default (a slow login).
     public var timeout: TimeInterval?
-    /// Extra request headers, in order (a CSRF token); never part of the descriptions.
+    /// Extra request headers, in order (a CSRF token, an API key); never part of the descriptions.
     public var headers: [(name: String, value: String)] = []
 
     public init(url: URL, fields: [(String, String)]) {
@@ -17,21 +17,21 @@ public struct HTTPRequest: Sendable, CustomStringConvertible, CustomDebugStringC
         self.fields = fields.map { (name: $0.0, value: $0.1) }
     }
 
+    /// A GET: the query is in the URL, so never a secret in it; no field, no body.
+    public init(get url: URL, headers: [(name: String, value: String)]) {
+        self.url = url
+        method = "GET"
+        fields = []
+        self.headers = headers
+    }
+
     /// The value of the first field with this name.
     public subscript(name: String) -> String? {
         fields.first { $0.name == name }?.value
     }
 
-    /// The value of the first header with this name; HTTP header names are case-insensitive (RFC 9110 §5.1), and
-    /// surrounding spaces are ignored (L33).
-    public func header(_ name: String) -> String? {
-        let wanted = Self.normalized(name)
-        return headers.first { Self.normalized($0.name) == wanted }?.value
-    }
-
-    private static func normalized(_ name: String) -> String {
-        name.trimmingCharacters(in: .whitespaces).lowercased()
-    }
+    /// The value of the first header with this name.
+    public func header(_ name: String) -> String? { HTTPHeaders.value(of: name, in: headers) }
 
     public var body: Data { Self.formBody(fields.map { ($0.name, $0.value) }) }
 
@@ -53,10 +53,46 @@ public struct HTTPRequest: Sendable, CustomStringConvertible, CustomDebugStringC
 public struct HTTPResponse: Sendable {
     public var status: Int
     public var body: Data
+    public var headers: [(name: String, value: String)]
 
-    public init(status: Int, body: Data) {
+    public init(status: Int, body: Data, headers: [(name: String, value: String)] = []) {
         self.status = status
         self.body = body
+        self.headers = headers
+    }
+
+    /// The value of the first header with this name.
+    public func header(_ name: String) -> String? { HTTPHeaders.value(of: name, in: headers) }
+}
+
+/// Header lookup shared by requests and responses.
+enum HTTPHeaders {
+    /// HTTP header names are case-insensitive (RFC 9110 §5.1), and surrounding spaces are ignored (L33).
+    static func value(of name: String, in headers: [(name: String, value: String)]) -> String? {
+        let wanted = normalized(name)
+        return headers.first { normalized($0.name) == wanted }?.value
+    }
+
+    private static func normalized(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespaces).lowercased()
+    }
+}
+
+/// The `Retry-After` header (RFC 9110 §10.2.3): how long to wait before the next request.
+enum RetryAfter {
+    /// Whole seconds, or a date in the preferred format of RFC 9110 §5.6.7 (`Sun, 06 Nov 1994 08:49:37 GMT`); a date
+    /// already past is no wait. Nil when it is neither: the caller falls back to its own backoff.
+    static func wait(_ value: String, now: Date) -> Duration? {
+        let text = value.trimmingCharacters(in: .whitespaces)
+        if !text.isEmpty, text.utf8.allSatisfy({ (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }) {
+            return Int(text).map { .seconds($0) }
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "GMT")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        guard let date = formatter.date(from: text) else { return nil }
+        return .seconds(max(0, date.timeIntervalSince(now)))
     }
 }
 
@@ -118,11 +154,17 @@ public final class URLSessionTransport: HTTPTransport {
         trust.forgetFailure()
         do {
             let (data, response) = try await session.data(for: urlRequest)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            return HTTPResponse(status: status, body: data)
+            return Self.response(response as? HTTPURLResponse, body: data)
         } catch {
             throw Self.map(error, host: host, tlsFailure: trust.lastFailure)
         }
+    }
+
+    static func response(_ response: HTTPURLResponse?, body: Data) -> HTTPResponse {
+        let headers = (response?.allHeaderFields ?? [:]).compactMap { name, value in
+            (name as? String).map { (name: $0, value: String(describing: value)) }
+        }
+        return HTTPResponse(status: response?.statusCode ?? 0, body: body, headers: headers)
     }
 
     static func urlRequest(for request: HTTPRequest, defaultTimeout: TimeInterval) -> URLRequest {
@@ -131,9 +173,12 @@ public final class URLSessionTransport: HTTPTransport {
             timeoutInterval: request.timeout ?? defaultTimeout)
         urlRequest.httpMethod = request.method
         urlRequest.httpShouldHandleCookies = false
-        urlRequest.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         for header in request.headers { urlRequest.setValue(header.value, forHTTPHeaderField: header.name) }
-        urlRequest.httpBody = request.body
+        // URLSession refuses a GET that carries a body.
+        if request.method != "GET" {
+            urlRequest.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            urlRequest.httpBody = request.body
+        }
         return urlRequest
     }
 

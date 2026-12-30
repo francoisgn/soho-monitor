@@ -1,0 +1,64 @@
+{
+  "offset": 0,
+  "limit": 200,
+  "count": 5,
+  "totalCount": 5,
+  "data": [
+    {
+      "type": "WIRED",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "name": "client-31",
+      "connectedAt": "2026-01-01T00:00:00Z",
+      "ipAddress": "192.0.2.31",
+      "access": {
+        "type": "DEFAULT"
+      },
+      "macAddress": "00:00:5e:00:53:1f",
+      "uplinkDeviceId": "00000000-0000-4000-8000-000000000011"
+    },
+    {
+      "type": "WIRELESS",
+      "id": "00000000-0000-4000-8000-000000000032",
+      "name": "client-32",
+      "connectedAt": "2026-01-01T00:00:00Z",
+      "ipAddress": "192.0.2.32",
+      "access": {
+        "type": "DEFAULT"
+      },
+      "macAddress": "00:00:5e:00:53:20",
+      "uplinkDeviceId": "00000000-0000-4000-8000-000000000011"
+    },
+    {
+      "type": "WIRELESS",
+      "id": "00000000-0000-4000-8000-000000000033",
+      "name": "client-33",
+      "connectedAt": "2026-01-01T00:00:00Z",
+      "ipAddress": "192.0.2.33",
+      "access": {
+        "type": "DEFAULT"
+      },
+      "macAddress": "00:00:5e:00:53:21",
+      "uplinkDeviceId": "00000000-0000-4000-8000-000000000011"
+    },
+    {
+      "type": "VPN",
+      "id": "00000000-0000-4000-8000-000000000034",
+      "name": "client-34",
+      "connectedAt": "2026-01-01T00:00:00Z",
+      "ipAddress": "192.0.2.34",
+      "access": {
+        "type": "DEFAULT"
+      }
+    },
+    {
+      "type": "TELEPORT",
+      "id": "00000000-0000-4000-8000-000000000035",
+      "name": "client-35",
+      "connectedAt": "2026-01-01T00:00:00Z",
+      "ipAddress": "192.0.2.35",
+      "access": {
+        "type": "DEFAULT"
+      }
+    }
+  ]
+}
