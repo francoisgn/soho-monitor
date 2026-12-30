@@ -107,6 +107,15 @@ import Testing
         #expect(!paths.contains(statistics))
     }
 
+    /// Only the Internet section asked for, and no gateway: the card needs a line of its own.
+    @Test func aSnapshotWithNothingToShowSaysSo() async throws {
+        try scriptFixtures()
+        scriptDevices([(12, "ONLINE", "accessPoint")])
+        #expect(try await fetcher(sections: [.wan]).fetch().get().showsNothing)
+        #expect(try await !fetcher(sections: [.wan, .clients]).fetch().get().showsNothing)
+        #expect(!UniFiSnapshot(internet: .unavailable("HTTP 500")).showsNothing)
+    }
+
     @Test func aCutDeviceListWithoutGatewayIsNotASiteWithoutGateway() async throws {
         try scriptFixtures()
         // The console announces two devices but its second page is empty.

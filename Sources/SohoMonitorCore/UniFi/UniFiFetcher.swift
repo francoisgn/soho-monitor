@@ -19,6 +19,11 @@ public struct UniFiSnapshot: Sendable, Equatable {
         self.trust = trust
     }
 
+    /// Every section is off or absent: only the Internet section is configured and the site has no gateway.
+    public var showsNothing: Bool {
+        internet.isHidden && devices.isHidden && clients.isHidden
+    }
+
     /// No section could be read.
     var isEmpty: Bool {
         internet.isMissing && devices.isMissing && clients.isMissing
@@ -26,6 +31,13 @@ public struct UniFiSnapshot: Sendable, Equatable {
 }
 
 extension RemoteSection {
+    fileprivate var isHidden: Bool {
+        switch self {
+        case .off, .absent: true
+        case .value, .unavailable: false
+        }
+    }
+
     fileprivate var isMissing: Bool {
         switch self {
         case .off, .unavailable: true

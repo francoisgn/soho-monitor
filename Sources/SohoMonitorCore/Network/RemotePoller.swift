@@ -108,8 +108,10 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
     private var generation = 0
     /// When the last attempt started: a repeated path event never brings the next one closer than an interval.
     private var lastAttempt: C.Instant?
-    /// When a returning path last asked for an attempt at once: a flapping one gets that once per interval.
+    /// When a returning path last asked for an attempt at once: a flapping one gets that once per `returnSpacing`.
     private var lastReturn: C.Instant?
+    /// One interval, a minute at most: with a long one, a reachable host must not stay dimmed until the next refresh.
+    private var returnSpacing: Duration { min(policy.interval, .seconds(60)) }
     private let sleeper: WakeableSleep<C>
 
     public init(
@@ -172,16 +174,16 @@ public actor RemotePoller<Value: Sendable, C: Clock> where C.Duration == Duratio
     }
 
     /// From `NWPathMonitor`. Unsatisfied: `.unreachable` at once, no request. Satisfied (a new path): one attempt at
-    /// once, then the normal cadence; when the path returns again within an interval, that attempt waits for its end.
+    /// once, then the normal cadence; when the path returns again within `returnSpacing`, that attempt waits for its end.
     /// While stopped (auth failure, needs setup), the state that asks for the user's action is kept.
     public func setPathSatisfied(_ satisfied: Bool) {
         let wasSatisfied = pathSatisfied
         pathSatisfied = satisfied
         if satisfied {
             if !wasSatisfied {
-                if let due = nextAttempt, let floor = lastReturn?.advanced(by: policy.interval), floor > clock.now {
+                if let due = nextAttempt, let floor = lastReturn?.advanced(by: returnSpacing), floor > clock.now {
                     nextAttempt = min(due, floor)
-                    if !stopped { publishFailure(.unreachable("the network changed, trying again shortly")) }
+                    publishFailure(.unreachable("the network changed, trying again shortly"))
                 } else {
                     nextAttempt = nil
                     lastReturn = clock.now

@@ -274,9 +274,9 @@ with an API key kept in the Keychain; it has three sections, **Internet**, **Dev
   clients and types the app does not know are in the total only; the total's tooltip says how many. No client name or
   address is decoded, kept or shown. One call per refresh for up to 200 clients, 10 at most: past 2000 clients the total
   stays exact and the counts by type read "≥".
-- **States**: no gateway in the site: no Internet section; a call that fails shows its reason in the sections that need
-  it, and the others still show; when the console does not answer, the last data stays dimmed with its age, then
-  "Unreachable"; a missing or refused key stops polling until **Check Again**, which reads it from the Keychain again.
+- **States**: no gateway in the site: no Internet section (a line says so when it is the
+  only one configured); a call that fails shows its reason in the sections that need it, and the others still show; when
+  the console does not answer, the last data stays dimmed with its age, then "Unreachable"; a missing or refused key stops polling until **Check Again**, which reads it from the Keychain again.
 - **Site**: the one named by `unifi.site`, else the first that the console lists. A site that does not exist is an error
   on the card, with the names of the available ones.
 - **Polling**: every `interval_seconds` (at least 30), under the same rules as the NAS card. A section left out costs no
@@ -292,8 +292,9 @@ with an API key kept in the Keychain; it has three sections, **Internet**, **Dev
   The site list is one more request, at the first refresh and after one that could not read the site.
 - **Away from home** (NAS card too): without a network the card says "Unreachable" at once and sends nothing. On another
   network the attempts are spaced up to 10 minutes apart; a network change brings the next one forward, but a network that
-  comes and goes gets one immediate attempt per interval at most. Back on screen after a pause that skipped a refresh, the
-  old figures are dimmed until the answer comes, and cleared if they are older than 15 minutes.
+  comes and goes gets one immediate attempt per interval (or per minute, if shorter) at most. Back on screen after a pause that skipped a refresh, the
+  old figures are dimmed until the answer comes, and cleared if they are older than 15 minutes; with an interval above
+  7.5 minutes, figures up to twice the interval old still count as current.
 - **Demo**: `SOHO_MONITOR_UNIFI_DEMO=<folder of API answers>` plays them back instead of the console (no Keychain, no
   network), e.g. `Tests/SohoMonitorCoreTests/Fixtures/UniFi`.
 

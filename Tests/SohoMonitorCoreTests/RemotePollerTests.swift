@@ -562,6 +562,32 @@ import Testing
         await poller.release(token)
     }
 
+    /// An hour between two refreshes: a second network blip must not leave a reachable host dimmed until the next one.
+    @Test func aSecondReturnWaitsAMinuteAtMostWhateverTheInterval() async {
+        let fetch = RemotePollerOnScreenTests.GatedFetch()
+        let poller = poller(fetch, interval: .seconds(3600))
+        let token = await poller.acquire()
+        await eventually("the first cycle starts") { fetch.calls == 1 }
+        fetch.answer(.success(1))
+        await eventually("the poller waits") { await poller.nextAttempt != nil && clock.sleeperCount > 0 }
+        clock.advance(by: .seconds(10))
+        await poller.setPathSatisfied(false)
+        await poller.setPathSatisfied(true)  // t = 10: at once
+        await eventually("one cycle at once") { fetch.calls == 2 }
+        fetch.answer(.success(2))
+        await eventually("its data") { await poller.state == .ok(2, at: at(10)) }
+        clock.advance(by: .seconds(5))
+        await poller.setPathSatisfied(false)
+        await poller.setPathSatisfied(true)  // t = 15: one minute after the first return
+        #expect(await poller.nextAttempt.map { clock.now.duration(to: $0) } == .seconds(55))
+        #expect(fetch.calls == 2)
+        await eventually("the poller waits again") { clock.sleeperCount > 0 }
+        clock.advance(by: .seconds(55))
+        await eventually("the cycle after a minute") { fetch.calls == 3 }
+        fetch.answer(.success(3))
+        await poller.release(token)
+    }
+
     /// The path monitor often reports a new network twice: the second report must not postpone the attempt due at once.
     @Test func aSecondReportOfAReturningPathKeepsTheAttemptAtOnce() async {
         let fetch = RemotePollerOnScreenTests.GatedFetch()

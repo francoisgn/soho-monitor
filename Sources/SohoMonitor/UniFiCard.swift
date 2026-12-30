@@ -59,6 +59,7 @@ struct UniFiCardContent: View {
     }
 
     @ViewBuilder private func sections(_ snapshot: UniFiSnapshot) -> some View {
+        if snapshot.showsNothing { StatusLine(text: "No gateway in this site", level: .normal) }
         SectionBlock(title: "Internet", section: snapshot.internet) { InternetSection(internet: $0) }
         SectionBlock(title: "Devices", section: snapshot.devices) { DevicesSection(devices: $0) }
         SectionBlock(title: "Clients", section: snapshot.clients) { ClientsSection(clients: $0) }
@@ -279,6 +280,9 @@ private enum UniFiPreview {
         UniFiPreview.card(.ok(UniFiSnapshot(devices: .value(UniFiDevices(adopted: [], total: 0))), at: .now))
     }
     .padding()
+}
+#Preview("UniFi · Internet only, no gateway") {
+    UniFiPreview.card(.ok(UniFiSnapshot(internet: .absent), at: .now)).padding()
 }
 #Preview("UniFi · states") {
     VStack(spacing: 0) {
