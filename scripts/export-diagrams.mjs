@@ -1,4 +1,4 @@
-// Exports Excalidraw scenes (`docs/diagrams/*.excalidraw`) to SVG with Excalidraw's own `exportToSvg`, fonts
+// Exports the Excalidraw scenes it is given (`*.excalidraw`) to SVG with Excalidraw's own `exportToSvg`, fonts
 // embedded, in headless Chrome. Run through `scripts/export-diagrams.sh`, which installs the pinned tooling outside the
 // repository and bundles the library; not an app dependency.
 //

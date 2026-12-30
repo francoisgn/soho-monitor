@@ -67,7 +67,11 @@ UI changes: run the bundled app and look at it (screenshot in the PR); a passing
   `build:`, `ci:`, `docs:`, `harness:`).
 - CI (`.github/workflows/ci.yml`): pre-commit on Linux, swift-format / build / tests / bundle on GitHub-hosted
   `macos-26` (skipped on a draft and on a PR that only changes `docs/` or root `*.md` files), gitleaks on the full
-  history. Never a self-hosted runner (public repository). Harness workflows:
+  history. Never a self-hosted runner (public repository).
+- CodeQL (`.github/workflows/codeql.yml`, replaces the default setup, which stays off): actions,
+  javascript-typescript, python (Linux) and swift (`macos-26`, skipped on a draft), default query suite, on every PR,
+  pushes to `main` and weekly; every ready PR is analysed, documentation-only ones included.
+- Harness workflows:
   `harness.yml` (label and issue hygiene), `harness-pr.yml` (PR hygiene, the `merge-gate` commit status: a required
   check of `main` once #163 is merged) and `harness-sync.yml` (Monday: a draft PR when a newer Belayline tag exists;
   its CI starts on the move to "Ready").
@@ -93,8 +97,12 @@ The author squash-merges its own PR, and only through this procedure (every PR a
    the only missing line) is never a go: fix what it names, or wait, and run it again.
 3. `gh pr merge <pr> --squash --match-head-commit <the 40-character sha the gate printed> --delete-branch`.
 
-The `merge-gate` status is recomputed on PR events, PR comments and the end of a `CI` run, not when CodeQL ends: if it
-is still pending with every check finished, re-run the last `gate / Merge gate` job.
+The `merge-gate` status is recomputed on PR events, PR comments and the end of a `CI` or `CodeQL` run: if it is still
+pending with every check finished (the `CodeQL` results check can end after its run), re-run the last
+`gate / Merge gate` job.
+
+A job that expired in the queue ("not acquired by Runner", no step ran; check name cancelled or failed): re-run it
+with `gh run rerun <run-id> --failed`; the end of the re-run recomputes the gate, no push needed.
 
 The gate counts only verdicts whose author has write access to the repository (others are printed as ignored), and
 wants an adversarial verdict line naming the **exact head**
