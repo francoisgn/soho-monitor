@@ -58,8 +58,9 @@ import Testing
         try scriptFixtures()
         let fetcher = fetcher()
         let snapshot = try await fetcher.fetch().get()
+        #expect(snapshot.devices?.adopted == 4)
         #expect(
-            snapshot
+            UniFiSnapshot(internet: snapshot.internet, trust: snapshot.trust)
                 == UniFiSnapshot(
                     internet: .value(
                         UniFiInternet(
@@ -74,7 +75,9 @@ import Testing
         let fetcher = fetcher()
         _ = await fetcher.fetch()
         _ = await fetcher.fetch()
-        #expect(paths == [sites, devices, statistics, devices, statistics])
+        let office = statistics.replacingOccurrences(of: UniFiFixtures.id(11), with: UniFiFixtures.id(14))
+        let pending = "/v1/pending-devices"
+        #expect(paths == [sites, devices, statistics, pending, office, devices, statistics, pending])
     }
 
     @Test func theHistoryKeepsTheLastSamplesInOrder() async throws {
@@ -96,7 +99,8 @@ import Testing
         try scriptFixtures()
         scriptDevices([(12, "ONLINE", "accessPoint")])
         #expect(try await fetcher().fetch().get().internet == .absent)
-        #expect(!paths.contains { $0.hasSuffix("/statistics/latest") })
+        // No gateway statistics: the access point is only asked for its uptime, like any other device.
+        #expect(!paths.contains(statistics))
     }
 
     @Test func aCutDeviceListWithoutGatewayIsNotASiteWithoutGateway() async throws {
@@ -132,7 +136,7 @@ import Testing
         #expect(internet == UniFiInternet(gatewayState: "OFFLINE", download: nil, upload: nil))
         #expect(internet.gatewayPill?.text == "Gateway offline")
         #expect(internet.gatewayPill?.tint == .level(.critical))
-        #expect(paths == [sites, devices])
+        #expect(paths == [sites, devices, "/v1/pending-devices"])
     }
 
     @Test func anotherGatewayStateIsShownAsSent() {
@@ -194,7 +198,8 @@ import Testing
             return
         }
         _ = try await fetcher.fetch().get()
-        #expect(paths == [sites, devices, statistics, devices, sites, devices, statistics])
+        // The other devices' calls are left out: this test is about the site and the list.
+        #expect(paths.filter { [sites, devices].contains($0) } == [sites, devices, devices, sites, devices])
     }
 
     @Test func theTLSRefusalIsKeptUntilTheNextOutcome() async throws {
@@ -257,6 +262,17 @@ import Testing
             return
         }
         #expect(internet.download?.bitsPerSecond == 34_000_000)
+    }
+
+    @Test func theDemoShowsTheDevicesWithTheirOwnUptimes() async throws {
+        let directory = try #require(Bundle.module.url(forResource: "Fixtures/UniFi", withExtension: nil))
+        let transport = UniFiReplayTransport(directory: directory)
+        let client = UniFiClient(
+            baseURL: UniFiConfig(host: "console.example.test").baseURL, apiKey: { .success("demo") },
+            transport: transport)
+        let devices = try #require(try await UniFiFetcher(client: client, trust: { nil }).fetch().get().devices)
+        #expect(devices.rows.map(\.name) == ["Access Point", "AP-TEST", "Old Switch", "Gateway", "Office AP"])
+        #expect(devices.rows.suffix(2).map(\.statusText) == ["1 d 2 h", "14 d 7 h"])
     }
 
     @Test func aMissingFileIsA404() async throws {

@@ -86,6 +86,18 @@ public struct DurationParts: Sendable, Equatable {
     }
 }
 
+/// How long a machine has been running.
+public enum DurationFormat {
+    /// "77 d 8 h", "12 h 30 min", "10 min", "< 1 min"; negative reads as zero.
+    public static func uptime(_ seconds: TimeInterval) -> String {
+        let parts = DurationParts(minutes: Int(max(seconds, 0)) / 60)
+        if parts.days > 0 { return "\(parts.days) d \(parts.hours) h" }
+        if parts.hours > 0 { return "\(parts.hours) h \(parts.minutes) min" }
+        if parts.minutes > 0 { return "\(parts.minutes) min" }
+        return "< 1 min"
+    }
+}
+
 /// "Updated N min ago" style ages.
 public enum RelativeAge {
     public static func string(from date: Date, now: Date) -> String {

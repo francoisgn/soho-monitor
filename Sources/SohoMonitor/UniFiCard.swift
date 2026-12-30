@@ -1,8 +1,8 @@
 import SohoMonitorCore
 import SwiftUI
 
-/// The UniFi card: header with the console's host, then one block per section of the snapshot (the Internet access
-/// for now), or the reason why there is no data.
+/// The UniFi card: header with the console's host, then one block per section of the snapshot (Internet access,
+/// devices), or the reason why there is no data.
 struct UniFiCard: View {
     let model: UniFiModel
 
@@ -80,8 +80,9 @@ struct UniFiCardContent: View {
         }
     }
 
-    private func sections(_ snapshot: UniFiSnapshot) -> some View {
+    @ViewBuilder private func sections(_ snapshot: UniFiSnapshot) -> some View {
         InternetSection(section: snapshot.internet)
+        if let devices = snapshot.devices { DevicesSection(devices: devices) }
     }
 
     /// A refused certificate: what the console presented, to check before pinning it.
@@ -151,6 +152,62 @@ private struct ThroughputColumn: View {
     }
 }
 
+/// The devices: counts, then one line each, problems first.
+private struct DevicesSection: View {
+    var devices: UniFiDevices
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Devices").font(CardFont.label).foregroundStyle(.secondary)
+            if devices.isEmpty {
+                StatusLine(text: "No devices", level: .normal)
+            } else {
+                PillRow(pills: devices.pills.map { InfoPill($0, accent: CardColor.unifi) })
+                    .padding(.vertical, PillRow.textClearance)
+                ForEach(Array(devices.visibleRows.enumerated()), id: \.offset) { _, row in
+                    DeviceLine(row: row)
+                }
+            }
+            ForEach(notes, id: \.self) { note in
+                Text(note).font(CardFont.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+    }
+
+    private var notes: [String] {
+        [devices.hiddenText, devices.truncationText, devices.pendingNotice, devices.uptimeNotice].compactMap(\.self)
+    }
+}
+
+/// A dot, the name and model, a mark for a firmware update, then the uptime or the state.
+private struct DeviceLine: View {
+    var row: UniFiDeviceRow
+
+    var body: some View {
+        HStack(spacing: 5) {
+            StatusDot(size: 7, color: CardColor.tint(row.level, accent: CardColor.healthy))
+            Text(row.name).font(CardFont.caption).lineLimit(1).truncationMode(.middle)
+            if let model = row.model {
+                Text(model).font(CardFont.caption).foregroundStyle(.tertiary).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            if row.firmwareUpdatable == true {
+                Image(systemName: "arrow.up.circle.fill").font(CardFont.caption).foregroundStyle(CardColor.caution)
+            }
+            Text(row.statusText)
+                .figureStyle(
+                    row.level == .normal
+                        ? AnyShapeStyle(.secondary) : AnyShapeStyle(CardColor.tint(row.level, accent: .secondary))
+                )
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .help(row.detail)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.detail)
+    }
+}
+
 // MARK: - Previews (made-up values: never a real console's)
 
 @MainActor
@@ -168,12 +225,25 @@ private enum UniFiPreview {
         return UniFiThroughput(bitsPerSecond: history.last ?? base, history: history)
     }
 
+    static let devices = UniFiDevices(
+        adopted: [
+            UniFiDeviceRow(name: "Gateway", model: "GW-TEST", state: "ONLINE", uptimeSeconds: 1_234_800),
+            UniFiDeviceRow(name: "Garage AP", model: "AP-TEST", state: "OFFLINE", firmwareUpdatable: true),
+            UniFiDeviceRow(name: "Office Switch", model: "SW-TEST", state: "UPDATING"),
+            UniFiDeviceRow(name: "Old Switch", model: "SW-TEST", state: "SOME_NEW_STATE"),
+        ], total: 4, pending: [UniFiDeviceRow(name: "AP-NEW", model: nil, state: "PENDING_ADOPTION")])
+    static let many = UniFiDevices(
+        adopted: (1...12).map {
+            UniFiDeviceRow(name: "Access Point \($0)", model: "AP-TEST", state: "ONLINE", uptimeSeconds: 93_784)
+        }, total: 40, pendingNotice: "Pending adoption: no permission (HTTP 403)",
+        uptimeNotice: "Uptime: no permission (HTTP 403)")
+
     static let online = UniFiSnapshot(
         internet: .value(
             UniFiInternet(
                 gatewayState: "ONLINE", download: throughput(48_000_000, 30_000_000),
                 upload: throughput(6_000_000, 3_000_000, phase: 40))),
-        trust: .trusted)
+        devices: devices, trust: .trusted)
     static let offline = UniFiSnapshot(
         internet: .value(UniFiInternet(gatewayState: "OFFLINE", download: nil, upload: nil)), trust: .trusted)
     static let silent = UniFiSnapshot(
@@ -193,7 +263,8 @@ private enum UniFiPreview {
         UniFiPreview.card(.ok(UniFiPreview.offline, at: .now))
         UniFiPreview.card(.ok(UniFiPreview.silent, at: .now))
         UniFiPreview.card(.ok(UniFiPreview.refused, at: .now))
-        UniFiPreview.card(.ok(UniFiSnapshot(internet: .absent, trust: .trusted), at: .now))
+        UniFiPreview.card(.ok(UniFiSnapshot(internet: .absent, devices: UniFiPreview.many), at: .now))
+        UniFiPreview.card(.ok(UniFiSnapshot(devices: UniFiDevices(adopted: [], total: 0)), at: .now))
     }
     .padding()
 }
