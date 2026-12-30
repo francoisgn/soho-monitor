@@ -69,8 +69,8 @@ UI changes: run the bundled app and look at it (screenshot in the PR); a passing
   `macos-26` (skipped on a draft and on a PR that only changes `docs/` or root `*.md` files), gitleaks on the full
   history. Never a self-hosted runner (public repository).
 - CodeQL (`.github/workflows/codeql.yml`, replaces the default setup, which stays off): actions,
-  javascript-typescript, python (Linux) and swift (`macos-26`, skipped on a draft), default query suite, on PRs to
-  `main`, pushes to `main` and weekly; every ready PR is analysed, documentation-only ones included.
+  javascript-typescript, python (Linux) and swift (`macos-26`, skipped on a draft), default query suite, on every PR,
+  pushes to `main` and weekly; every ready PR is analysed, documentation-only ones included.
 - Harness workflows:
   `harness.yml` (label and issue hygiene), `harness-pr.yml` (PR hygiene, the `merge-gate` commit status: a required
   check of `main` once #163 is merged) and `harness-sync.yml` (Monday: a draft PR when a newer Belayline tag exists;

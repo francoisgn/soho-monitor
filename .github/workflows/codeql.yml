@@ -7,13 +7,11 @@ name: CodeQL
 # - build modes (Swift: autobuild or manual, `none` for interpreted languages):
 #   https://docs.github.com/en/code-security/reference/code-scanning/codeql/build-options-for-compiled-languages
 #   https://github.com/github/codeql-action/blob/v4.39.7/README.md
-# - Swift on macOS, `swift build` supported, one architecture recommended:
-#   https://docs.github.com/en/code-security/code-scanning/creating-an-advanced-setup-for-code-scanning/codeql-code-scanning-for-compiled-languages
+# - `swift build` supported for Swift (macOS), one architecture recommended: the build-options page above
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
+  pull_request:   # no base filter, as ci.yml: a retarget to main starts no run, the analysis must already exist
     # ready_for_review: the Swift job, skipped on a draft, starts on "Ready" (and see ci.yml for harness-sync PRs)
     types: [opened, synchronize, reopened, ready_for_review]
   schedule:
