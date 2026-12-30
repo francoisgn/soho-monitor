@@ -8,7 +8,7 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 ### Fixed
 
 - Desktop panel tooltips show (#71): the hover details of the cards (user / system CPU, memory breakdown, disk
-  category details, truncated labels) were never displayed, as the app is never active.
+  category details, truncated labels) did not display while the app was inactive, as it normally is.
 
 ### Changed
 
