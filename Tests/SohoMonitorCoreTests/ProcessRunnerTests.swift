@@ -25,12 +25,13 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: marker.path))
     }
 
-    /// No bound on the elapsed time: a `sleep` that is not stopped runs to its end and exits with 0.
+    /// No bound on the elapsed time: a `sleep` that is not stopped runs to its end and exits with 0. It outlasts the
+    /// suite's time limit, so it cannot end by itself in a run that passes, however loaded the machine (same below).
     @Test func cancellingARunningTaskStopsTheProcess() async throws {
         let started = temporaryFile()
         defer { try? FileManager.default.removeItem(at: started) }
         let task = Task {
-            try await ProcessRunner().run("/bin/sh", ["-c", "touch \"$0\"; exec sleep 30", started.path])
+            try await ProcessRunner().run("/bin/sh", ["-c", "touch \"$0\"; exec sleep 120", started.path])
         }
         while !FileManager.default.fileExists(atPath: started.path) {
             try await Task.sleep(for: .milliseconds(10))
@@ -60,7 +61,7 @@ import Testing
         let cancel = Mutex<(@Sendable () -> Void)?>(nil)
         let (blocks, queue) = AsyncStream.makeStream(of: (@Sendable () -> Void).self)
         let runner = ProcessRunner(schedule: { queue.yield($0) }, beforeSpawn: { cancel.withLock { $0 }?() })
-        let task = Task { try await runner.run("/bin/sleep", ["30"]) }
+        let task = Task { try await runner.run("/bin/sleep", ["120"]) }
         cancel.withLock { $0 = { task.cancel() } }
         var iterator = blocks.makeAsyncIterator()
         let start = try #require(await iterator.next())
