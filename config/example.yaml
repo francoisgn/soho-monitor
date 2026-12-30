@@ -188,3 +188,22 @@ synology:
   #   pin_sha256: "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"
   #   # or
   #   allow_self_signed: true
+
+# UniFi console (optional: without this section the UniFi card is off). Read-only (GET) client of the UniFi Network
+# local integration API, over HTTPS (port 443) only. For now the card shows the Internet throughput of the first
+# site's gateway; the API gives neither the state nor the address of the WAN.
+unifi:
+  # Host name or IP address of the console, nothing else (no https://, no port, no path).
+  host: console.example.lan
+  # Name of the Keychain item that holds the API key: service "soho-monitor", account = this name (default "unifi").
+  # Create an API key in UniFi (https://developer.ui.com/network), then save it from a shell (the command asks for it;
+  # nothing is echoed) and click "Check Again" on the card:
+  #   security add-generic-password -s soho-monitor -a unifi -T "$HOME/Applications/SohoMonitor.app" -w
+  keychain_item: unifi
+  # Seconds between two refreshes, at least 30 (polling floor, also the default), only while the desktop panel is on
+  # screen. After failures the wait doubles up to 10 minutes; a refused key stops polling until "Check Again".
+  interval_seconds: 30
+  # How the console's certificate is trusted: same keys and rules as synology.tls above. A console usually has a
+  # self-signed certificate: the card shows the fingerprint it presents when trust fails; check it, then pin it.
+  # tls:
+  #   pin_sha256: "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"

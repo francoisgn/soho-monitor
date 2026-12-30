@@ -13,6 +13,7 @@ enum CardColor {
     static let disk = Color.orange
     static let network = Color.cyan
     static let nas = Color.indigo
+    static let unifi = Color.teal
     /// The Claude gauge's colour in the app icon.
     static let claude = Color.purple
     static let healthy = Color.green
@@ -231,6 +232,19 @@ struct FigureCaption: View {
     }
 }
 
+extension InfoPill {
+    /// A pill built by the Core library; `accent` is its dot's colour at the normal level.
+    init(_ pill: CardPill, accent: Color) {
+        let tint: Color? =
+            switch pill.tint {
+            case nil: nil
+            case .critical: CardColor.critical
+            case .level(let level): CardColor.tint(level, accent: accent)
+            }
+        self.init(text: pill.text, tint: tint, help: pill.help, spoken: pill.spoken)
+    }
+}
+
 /// A small glass capsule with a short fact ("10 cores", "Swap 1.2 GB"); opaque under Reduce Transparency.
 struct InfoPill: View {
     var text: String
@@ -264,6 +278,24 @@ struct InfoPill: View {
         } else {
             label.glassEffect(.regular, in: .capsule)
         }
+    }
+}
+
+/// A state or error line of a LAN service card (NAS, UniFi).
+struct StatusLine: View {
+    var text: String
+    var level: MetricLevel
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(
+                level == .normal ? AnyShapeStyle(.secondary) : AnyShapeStyle(CardColor.tint(level, accent: .secondary))
+            )
+            .lineLimit(3)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+            .help(text)
     }
 }
 

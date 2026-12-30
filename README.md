@@ -30,7 +30,7 @@
 
 - 🟢 One SwiftUI app, configured by a YAML file you version with your dotfiles: it replaces an Übersicht widget (shell + JSX) with real glass and live sampling.
 - 🟢 Working today: the **disk**, **CPU / memory**, **Claude** and **NAS** (Synology) cards, in a menu bar extra and a movable desktop panel.
-- 🟠 The only helper is a small Node script for the Claude card (official Claude Agent SDK); the UniFi card is planned, see the [issues](https://github.com/francoisgn/soho-monitor/issues).
+- 🟠 The only helper is a small Node script for the Claude card (official Claude Agent SDK); the UniFi card shows only the Internet throughput so far, see the [issues](https://github.com/francoisgn/soho-monitor/issues).
 - 🔴 Never sends a prompt, never reads a token or the Keychain for Claude; secrets stay in the Keychain.
 
 The desktop panel stacks glass cards for CPU, memory, disk, Claude plan usage and the Synology NAS; every card is
@@ -43,7 +43,7 @@ described, with a screenshot, in its own section below.
 | Disk | Usage of the startup volume by configurable groups and categories (YAML), segmented bar, legend, top 3 folders per group, free space thresholds | 🟢 done |
 | System | CPU and memory cards (large figure, thin bar, sparkline of the last 120 samples, chip and core pills, memory pressure and swap) on the desktop panel; GPU, network, busiest processes and menu bar indicators to come | 🔵 in progress |
 | Synology | NAS card: volume usage and health, storage pool and disk health, CPU · RAM · disk activity, temperature and uptime, Docker containers with a status dot, DSM update badge; DSM Web API with a dedicated account, password in the Keychain, per-host TLS policy (system, pinned SHA-256, opt-out), polled only while the panel is on screen | 🟢 done |
-| UniFi | WAN, devices, clients, throughput, through the UniFi Network local integration API; the read-only (GET) client is written, its card and configuration are to come | 🔵 in progress |
+| UniFi | WAN, devices, clients, throughput, through the UniFi Network local integration API (read-only, GET); the card shows the Internet throughput of the gateway, devices and clients are to come | 🔵 in progress |
 | Claude | Usage of your Claude plans, one block per Claude Code profile: weekly limit bar, 5-hour session and per-model weekly lines (ring, percent, short reset time), pace colours | 🟢 done |
 
 Design: Apple system fonts (SF Pro, SF Pro Rounded for figures), native materials and Liquid Glass (macOS 26),
@@ -246,6 +246,32 @@ saved password); then it shows the NAS's data:
 | `synology.update_interval_hours` | integer, 1–168 | 6 | Hours between two DSM update checks |
 | `synology.tls` | mapping | system trust | `pin_sha256: "<fingerprint>"` or `allow_self_signed: true` (see `config/example.yaml`) |
 
+## UniFi module
+
+The UniFi card, shown when the configuration has a `unifi:` section. It reads the UniFi Network local integration API
+with an API key kept in the Keychain; for now it has one section, **Internet**; devices and clients are to come.
+
+- **Throughput**: one pill per direction (`↓` download, `↑` upload) and its last 120 samples, drawn from zero: the
+  current rates of the gateway's uplink, as its latest statistics report them. The API document does not say whether
+  they are bits or bytes per second; the app reads bits. If the card shows 8 times less than the console's dashboard,
+  please open an issue.
+- **Not shown**: the state and the address of the WAN, which the API does not give (v11.0.97 and v11.1.65). A gateway
+  device that is not online has a pill with its state, and no throughput.
+- **States**: no gateway in the site: no Internet section; a call that fails shows its reason in the section; when the
+  console does not answer, the last data stays dimmed with its age, then "Unreachable"; a missing or refused key stops
+  polling until **Check Again**, which reads it from the Keychain again.
+- **Polling**: every `interval_seconds` (at least 30), under the same rules as the NAS card. The first site that the
+  console lists is the one shown.
+- **Demo**: `SOHO_MONITOR_UNIFI_DEMO=<folder of API answers>` plays them back instead of the console (no Keychain, no
+  network), e.g. `Tests/SohoMonitorCoreTests/Fixtures/UniFi`.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `unifi.host` | string, required | — | Host name or IP address of the console (HTTPS, port 443) |
+| `unifi.keychain_item` | string | `unifi` | Keychain item (service `soho-monitor`) holding the API key; how to save it: `config/example.yaml` |
+| `unifi.interval_seconds` | integer, 30–86400 | 30 | Seconds between two refreshes while the panel is on screen |
+| `unifi.tls` | mapping | system trust | As `synology.tls` |
+
 ## How it works
 
 From your configuration to the cards:
@@ -279,7 +305,7 @@ The same map as text:
 | Part | Role | Talks to |
 |---|---|---|
 | `Sources/SohoMonitor` | SwiftUI app: menu bar extra, desktop panel, cards and their models | imports `SohoMonitorCore` |
-| `Sources/SohoMonitorCore` | Tested library, no UI: `Config/`, `Disk/`, `System/`, `Secrets/`, `Synology/` with `Network/`, `Claude/` | `config.yaml` (parsed with [Yams](https://github.com/jpsim/Yams)) and the `disk-snapshot.json` cache; macOS (`du`, `diskutil`, `simctl`, kernel counters); the Keychain; the NAS (DSM Web API, HTTPS only, read-only) |
+| `Sources/SohoMonitorCore` | Tested library, no UI: `Config/`, `Disk/`, `System/`, `Secrets/`, `Synology/` and `UniFi/` with `Network/`, `Claude/` | `config.yaml` (parsed with [Yams](https://github.com/jpsim/Yams)) and the `disk-snapshot.json` cache; macOS (`du`, `diskutil`, `simctl`, kernel counters); the Keychain; the NAS (DSM Web API) and the UniFi console (integration API), HTTPS only, read-only |
 | `Helpers/claude-usage` | Node script on the Claude Agent SDK, run by the library with `node` | the installed Claude Code, which asks claude.ai for the plan usage ([data flow](docs/diagrams/claude-usage.svg)) |
 | `Tests/` | Swift Testing suites, with anonymised recorded NAS answers | `SohoMonitorCore` |
 | `scripts/bundle-app.sh` | Builds the app, adds the helper and signs `SohoMonitor.app` | `Sources/`, `Helpers/` |

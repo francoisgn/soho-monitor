@@ -26,7 +26,7 @@ struct NASCard: View {
                 NASDetails(snapshot: snapshot, host: config.host)
             case .stale(let snapshot, let since, let reason):
                 NASDetails(snapshot: snapshot, host: config.host).opacity(0.5)
-                NASStatusLine(
+                StatusLine(
                     text: "Data from \(RelativeAge.string(from: since, now: now)): \(reason)",
                     level: .warning
                 )
@@ -35,24 +35,24 @@ struct NASCard: View {
                 if let presented = tlsFailure?.presented { FingerprintRow(fingerprint: presented) }
             case .loading:
                 header(figure: "—")
-                NASStatusLine(text: "Connecting to \(config.host)…", level: .normal)
+                StatusLine(text: "Connecting to \(config.host)…", level: .normal)
             case .unreachable(let since, let reason):
                 header(figure: "—")
-                NASStatusLine(
+                StatusLine(
                     text: "Unreachable: \(reason) (first failure \(RelativeAge.string(from: since, now: now)))",
                     level: .warning)
             case .failed(let message):
                 header(figure: "—")
                 // The fingerprint is in the row below (with its copy button), not twice.
                 let text = if case .certificateMismatch = tlsFailure { "Pinned certificate changed" } else { message }
-                NASStatusLine(text: text.capitalizedFirst, level: .critical)
+                StatusLine(text: text.capitalizedFirst, level: .critical)
                 if let presented = tlsFailure?.presented { FingerprintRow(fingerprint: presented) }
             case .authFailed(let message):
                 header(figure: "—")
-                NASStatusLine(text: message.capitalizedFirst, level: .critical)
+                StatusLine(text: message.capitalizedFirst, level: .critical)
             case .needsSetup:
                 header(figure: "—")
-                NASStatusLine(text: "Needs setup: no password saved for \(config.user)", level: .normal)
+                StatusLine(text: "Needs setup: no password saved for \(config.user)", level: .normal)
             }
             if let warning = TLSWarning.text(policy: config.tls, trust: trust) {
                 Label(warning, systemImage: "exclamationmark.shield")
@@ -296,25 +296,7 @@ private struct StatusLabel: View {
     }
 }
 
-/// A state or error line under the header.
-private struct NASStatusLine: View {
-    var text: String
-    var level: MetricLevel
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(
-                level == .normal ? AnyShapeStyle(.secondary) : AnyShapeStyle(CardColor.tint(level, accent: .secondary))
-            )
-            .lineLimit(3)
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
-            .help(text)
-    }
-}
-
-extension NASSection {
+extension RemoteSection {
     var value: Value? {
         if case .value(let value) = self { return value }
         return nil

@@ -56,6 +56,8 @@ final class AppModel {
     /// The NAS module: configuration, Keychain state (credential window) and the card's data, polled only while the
     /// panel is on screen.
     let synology = SynologyModel()
+    /// The UniFi module, polled only while the panel is on screen.
+    let unifi = UniFiModel()
 
     @ObservationIgnored private let store: SnapshotStore
     @ObservationIgnored private let coordinator: ScanCoordinator
@@ -109,6 +111,7 @@ final class AppModel {
         panelDemand = demand
         claude.setDemand(demand)
         synology.setDemand(demand)
+        unifi.setDemand(demand)
         onPanelDemand?(demand)
         // The scan cadence depends on it: coming on screen with a stale cache starts one scan at once, going off
         // screen stretches the wait. A scan in flight finishes and reschedules itself.
@@ -127,6 +130,7 @@ final class AppModel {
         configState.apply(ConfigFile.load(configURL))
         claude.apply(configState.config.claude)
         synology.apply(configState.config.synology)
+        unifi.apply(configState.config.unifi)
         guard configState.hasValidConfig else { return }
         switch ConfigChange.diskAction(from: previous, to: configState.config, scanning: isScanning) {
         case .keepRunning: break

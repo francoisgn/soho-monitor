@@ -7,11 +7,17 @@ public struct AppConfig: Sendable, Equatable {
     public var claude: ClaudeConfig
     /// `synology:` section; nil when absent (the NAS card is off).
     public var synology: SynologyConfig?
+    /// `unifi:` section; nil when absent (the UniFi card is off).
+    public var unifi: UniFiConfig?
 
-    public init(disk: DiskConfig, claude: ClaudeConfig = .disabled, synology: SynologyConfig? = nil) {
+    public init(
+        disk: DiskConfig, claude: ClaudeConfig = .disabled, synology: SynologyConfig? = nil,
+        unifi: UniFiConfig? = nil
+    ) {
         self.disk = disk
         self.claude = claude
         self.synology = synology
+        self.unifi = unifi
     }
 
     /// Used until a valid file has been read: no category, defaults everywhere.

@@ -71,6 +71,16 @@ extension Reader {
     /// silently ignored. The value itself is never echoed.
     static let secretKeys: Set<String> = ["password", "passwd", "pass", "secret", "token", "api_key"]
 
+    mutating func refuseSecrets(in mapping: Node.Mapping, at section: String) {
+        for (key, _) in mapping {
+            if let name = key.scalar?.string, Self.secretKeys.contains(name.lowercased()) {
+                error(
+                    key, "\(section).\(name)",
+                    "secrets go in the Keychain, never in this file: remove this key (see config/example.yaml)")
+            }
+        }
+    }
+
     mutating func readSynology(_ node: Node) -> SynologyConfig? {
         guard case .mapping(let mapping) = node else {
             error(
@@ -78,13 +88,7 @@ extension Reader {
                 "expected a mapping (host, port, user, keychain_item, tls, interval_seconds, sections, …)")
             return nil
         }
-        for (key, _) in mapping {
-            if let name = key.scalar?.string, Self.secretKeys.contains(name.lowercased()) {
-                error(
-                    key, "synology.\(name)",
-                    "secrets go in the Keychain, never in this file: remove this key (see config/example.yaml)")
-            }
-        }
+        refuseSecrets(in: mapping, at: "synology")
         // The secret keys count as known here: already reported as errors above, not again as unknown.
         let keys = entries(
             mapping, at: "synology",

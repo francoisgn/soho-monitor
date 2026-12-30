@@ -110,6 +110,12 @@ import Testing
         #expect(SparklineScale.normalized([2, 4, 6], domain: .auto) == [0, 0.5, 1])
     }
 
+    @Test func fromZeroDomainKeepsProportionsToTheHighestValue() {
+        #expect(SparklineScale.normalized([5, 10, 0, .nan, -1], domain: .fromZero) == [0.5, 1, 0, 0, 0])
+        #expect(SparklineScale.normalized([0, 0], domain: .fromZero) == [0, 0])
+        #expect(SparklineScale.normalized([], domain: .fromZero).isEmpty)
+    }
+
     @Test func emptySingleAndFlatHistoriesDoNotCrash() {
         #expect(SparklineScale.normalized([], domain: .auto).isEmpty)
         #expect(SparklineScale.normalized([3], domain: .auto) == [0.5])
