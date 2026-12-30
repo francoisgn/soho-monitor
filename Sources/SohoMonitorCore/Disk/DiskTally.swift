@@ -18,7 +18,7 @@ public struct DuMeasurement: Sendable, Equatable {
     public var children: [DuEntry]
     /// Some of the tree could not be read: the total is a lower bound.
     public var partial: Bool
-    /// `Operation not permitted`: macOS privacy (TCC) refused, which only Full Disk Access lifts.
+    /// `Operation not permitted`: macOS privacy (TCC) refused, which Full Disk Access usually fixes.
     public var fullDiskAccessDenied: Bool
     /// Folders refused with `Permission denied` (POSIX permissions, e.g. root-owned): Full Disk Access does not help.
     public var unreadable: [String]
@@ -38,7 +38,7 @@ public struct DuMeasurement: Sendable, Equatable {
 
 /// Parser of `du -k -d 1` output (BSD and GNU): `<KiB>\t<path>` per line, the measured path itself included.
 public enum DuOutput {
-    /// EPERM, what `du` prints when macOS privacy (TCC) refuses a folder: missing Full Disk Access.
+    /// EPERM, what `du` prints when macOS refuses a folder, usually for privacy (TCC): Full Disk Access usually fixes it.
     static let fullDiskAccessMarker = "Operation not permitted"
     /// EACCES, what `du` prints when POSIX permissions refuse a folder (owned by another user, e.g. root).
     static let permissionDeniedMarker = "Permission denied"
@@ -149,8 +149,15 @@ public struct DiskTally: Sendable {
         counted[m.path] = net
         categories[categories.count - 1].bytes += net
         if m.partial { categories[categories.count - 1].partial = true }
-        if m.fullDiskAccessDenied { categories[categories.count - 1].fullDiskAccessDenied = true }
-        for folder in m.unreadable {
+        addRefusals(fullDiskAccessDenied: m.fullDiskAccessDenied, unreadable: m.unreadable)
+    }
+
+    /// Folders refused to the current category, by `du` or while looking for its paths: its figure is a lower bound.
+    public mutating func addRefusals(fullDiskAccessDenied: Bool, unreadable: [String]) {
+        guard !categories.isEmpty else { return }
+        if fullDiskAccessDenied || !unreadable.isEmpty { categories[categories.count - 1].partial = true }
+        if fullDiskAccessDenied { categories[categories.count - 1].fullDiskAccessDenied = true }
+        for folder in unreadable {
             let current = categories[categories.count - 1].unreadable
             guard current.count < Self.unreadableLimit else { break }
             if !current.contains(folder) { categories[categories.count - 1].unreadable.append(folder) }

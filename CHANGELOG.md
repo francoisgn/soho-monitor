@@ -5,6 +5,11 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 
 ## Unreleased
 
+### Fixed
+
+- Disk scan (#189): a configured path or glob below a folder that cannot be read or searched now marks its category
+  partial (the folder is named, or macOS refusals offer Full Disk Access) instead of counting 0 as if complete.
+
 ### Changed
 
 - NAS (#68, #174): a credential test shows its result without waiting for the DSM logout; the API discovery is kept
