@@ -122,9 +122,9 @@ private func snapshot(_ categories: [CategoryUsage], total: Int64 = 500 * gb, fr
             CategoryUsage(group: "Mail", label: "Mail", bytes: 1, partial: true, fullDiskAccessDenied: true)
         ])
         #expect(note == .fullDiskAccess(unreadable: []))
-        #expect(note?.footer(home: home) == "partial: grant Full Disk Access to SohoMonitor")
+        #expect(note?.footer(home: home) == "partial: macOS refused some folders")
         #expect(note?.isWarning == true)
-        #expect(note?.detail(home: home) == "Some folders need Full Disk Access to be measured.")
+        #expect(note?.detail(home: home) == PartialNote.refusedHeading)
     }
 
     @Test func bothKindsTheFullDiskAccessMessageWinsAndTheFoldersAreStillListed() {
@@ -133,11 +133,11 @@ private func snapshot(_ categories: [CategoryUsage], total: Int64 = 500 * gb, fr
             CategoryUsage(group: "Mail", label: "Mail", bytes: 1, partial: true, fullDiskAccessDenied: true),
         ])
         #expect(note == .fullDiskAccess(unreadable: [locked]))
-        #expect(note?.footer(home: home) == "partial: grant Full Disk Access to SohoMonitor")
+        #expect(note?.footer(home: home) == "partial: macOS refused some folders")
         #expect(
             note?.detail(home: home)
                 == """
-                Some folders need Full Disk Access to be measured.
+                \(PartialNote.refusedHeading)
                 Folders not readable by your user (POSIX permissions; Full Disk Access does not change them):
                 ~/Library/Application Support/Vendor/updater/1234.run
                 """)

@@ -13,6 +13,19 @@ private func snapshot(updated: TimeInterval = 0, dev: Int64 = 100 * gb) -> DiskS
 }
 
 @Suite struct DiskPresentationTests {
+    @Test func onlyAMacOSRefusalCountsAsRefused() {
+        func refused(_ usage: CategoryUsage) -> Bool {
+            var s = snapshot()
+            s.categories = [usage]
+            return DiskPresentation(snapshot: s).refusedByMacOS
+        }
+        #expect(
+            refused(CategoryUsage(group: "Mail", label: "Mail", bytes: 0, partial: true, fullDiskAccessDenied: true)))
+        #expect(!refused(CategoryUsage(group: "A", label: "A", bytes: 1, partial: true, unreadable: ["/u/locked"])))
+        #expect(!refused(CategoryUsage(group: "Dev", label: "iOS", bytes: 0, partial: true)))
+        #expect(!refused(CategoryUsage(group: "A", label: "A", bytes: 1)))
+    }
+
     @Test func theCacheRebuildsOncePerSnapshotNotPerRead() {
         var builds = 0
         var cache = DiskPresentationCache {

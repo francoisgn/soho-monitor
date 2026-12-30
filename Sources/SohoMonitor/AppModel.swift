@@ -58,6 +58,9 @@ final class AppModel {
     let synology = SynologyModel()
     /// The UniFi module, polled only while the panel is on screen.
     let unifi = UniFiModel()
+    /// The disk card's Full Disk Access block.
+    let fullDiskAccess = FullDiskAccessModel()
+    var refusedByMacOS: Bool { presentation?.refusedByMacOS ?? false }
 
     @ObservationIgnored private let store: SnapshotStore
     @ObservationIgnored private let coordinator: ScanCoordinator
@@ -67,7 +70,7 @@ final class AppModel {
     @ObservationIgnored private var configFingerprint: FileFingerprint?
     /// End of the last scan attempt, failed ones included: a failure waits one interval before the next try.
     @ObservationIgnored private var lastAttempt: Date?
-    /// Categories changed while a scan was running: scan again when it ends.
+    /// Categories (or the access to folders) changed while a scan was running: scan again when it ends.
     @ObservationIgnored private var rescanPending = false
 
     static let panelVisibleKey = "panel.visible"
@@ -96,6 +99,8 @@ final class AppModel {
         schedule()
         watchConfig()
         watchDisplayOptions()
+        fullDiskAccess.recheck = { [weak self] in self?.rescanNowOrNext() }
+        fullDiskAccess.launched(refused: refusedByMacOS)
     }
 
     /// From `DesktopPanelController`: the window is (or is no longer) on screen. Covered, screen locked and display
@@ -120,6 +125,11 @@ final class AppModel {
 
     func rescanNow() {
         Task { await scan() }
+    }
+
+    /// The scan in flight may have measured before what changed: another one follows it.
+    private func rescanNowOrNext() {
+        if isScanning { rescanPending = true } else { rescanNow() }
     }
 
     // MARK: Configuration
@@ -214,6 +224,7 @@ final class AppModel {
         case .completed(let result):
             snapshot = result
             lastScanError = nil
+            fullDiskAccess.scanCompleted(refused: refusedByMacOS, anotherPending: rescanPending)
             let store = store
             let saved = await Task.detached(priority: .background) { () -> String? in
                 do {

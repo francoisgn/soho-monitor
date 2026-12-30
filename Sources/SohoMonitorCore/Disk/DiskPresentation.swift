@@ -10,6 +10,10 @@ public final class DiskPresentation: Sendable {
     public let scale: Int64
     /// Why the scan is partial, nil when complete.
     public let partialNote: PartialNote?
+    /// macOS refused folders to the scan, which Full Disk Access usually fixes.
+    public var refusedByMacOS: Bool {
+        if case .fullDiskAccess = partialNote { true } else { false }
+    }
 
     public init(snapshot: DiskSnapshot) {
         let groups = DiskSummary.groups(of: snapshot)

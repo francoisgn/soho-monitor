@@ -47,6 +47,11 @@ struct DiskCard: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             ConfigProblems(state: model.configState, url: model.configURL)
+            if showsAccessNotice {
+                FullDiskAccessNotice(
+                    adHoc: FullDiskAccessModel.isAdHoc, openFailed: model.fullDiskAccess.openFailed,
+                    onOpenSettings: model.fullDiskAccess.openSettings, onDismiss: model.fullDiskAccess.dismiss)
+            }
             footer
         }
         .onChange(of: model.panelVisible) { _, visible in
@@ -137,6 +142,8 @@ struct DiskCard: View {
         }
     }
 
+    private var showsAccessNotice: Bool { model.fullDiskAccess.hint.isShown(refused: model.refusedByMacOS) }
+
     private var footer: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let home = homeDirectory
@@ -151,7 +158,7 @@ struct DiskCard: View {
                     }
                     if let error = model.lastScanError {
                         Text("· scan failed: \(error)").foregroundStyle(.red).lineLimit(1)
-                    } else if let note, note.isWarning {
+                    } else if let note, note.isWarning, !showsAccessNotice {
                         Text("· ⚠︎ \(note.footer(home: home))")
                             .foregroundStyle(CardColor.caution)
                             .lineLimit(1)
