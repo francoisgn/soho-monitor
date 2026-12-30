@@ -24,6 +24,9 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 - UniFi card, composition (#34): `unifi.site` (name or id; an unknown one is reported with the available sites) and
   `unifi.sections` (`wan`, `devices`, `clients`; a section left out sends no request). A device list that cannot be
   read no longer hides the clients; a refresh that reads nothing counts as a failure and is spaced out.
+- Full Disk Access (#43): when macOS refuses folders to a scan, the disk card says so and opens the right pane of System
+  Settings; dismissible for good, gone after a scan without refusal, one new scan on the way back or at the relaunch.
+  Inferred from the scan's own refusals only, and worded so: the footer no longer says that the access is missing.
 - UniFi card, clients section (#32): connected clients in total, wired, wireless and VPN, with the history of the
   total; counts only, no client name or address is decoded, kept or shown. One more call per refresh for up to 200 clients.
 - UniFi card, devices section (#31): counts and list of adopted and pending devices, problems first, uptime and

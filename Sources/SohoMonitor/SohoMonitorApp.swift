@@ -124,6 +124,9 @@ private struct MenuContent: View {
         Button("Rescan Now") { model.rescanNow() }
             .keyboardShortcut("r")
             .disabled(model.isScanning || !model.configState.hasValidConfig)
+        if model.refusedByMacOS {
+            Button("Full Disk Access Settings…") { model.fullDiskAccess.openSettings() }
+        }
         if model.synology.isEnabled {
             Button("Synology Credentials…") { model.synology.presentSetup() }
         }

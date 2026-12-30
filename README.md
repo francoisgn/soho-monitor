@@ -73,7 +73,7 @@ A desktop card (above the wallpaper, below every window, on all Spaces) and a me
   bar. The panel hangs from its top-left corner (the one remembered), so it grows downward as cards are added or
   expand, and it is kept inside the screen (a panel taller than the screen keeps its top visible).
 - **Menu**: summary line ("Macintosh HD: 183.9 GB free of 494.4 GB"), last update or "Scanning…", configuration or
-  scan errors, Show / Hide Panel, Tile Opacity, Panel Opacity, Rescan Now, Quit.
+  scan errors, Show / Hide Panel, Tile Opacity, Panel Opacity, Rescan Now, Full Disk Access Settings… (only after a refused scan), Quit.
 - **Tile Opacity** (menu): Glass (default, the plain Liquid Glass look), Light Frost, Frosted, Solid or Opaque, applied
   at once to every card of the desktop panel and remembered across launches. Nothing more transparent than
   plain glass: its blur keeps the text legible over a busy wallpaper. With Reduce Transparency on (System Settings ›
@@ -100,15 +100,24 @@ A desktop card (above the wallpaper, below every window, on all Spaces) and a me
   macOS − everything counted, at least 0 (`du` counts APFS clones in full, so categories can exceed the real use).
   The top 3 of a group are the direct sub-folders of its paths, each net of what was counted at or below it.
 - **Full Disk Access**: without it, protected folders (Mail, Messages, other apps' containers) are read partially
-  (`du`: "Operation not permitted"): their chip shows ⚠︎ and the footer asks for Full Disk Access. A folder your user
+  (`du`: "Operation not permitted"): their chip shows ⚠︎ and a block of the card explains it, with a button to the
+  right pane of System Settings and "Dismiss", which lasts until a scan of the app meets no refusal (the ⚠︎, a footer
+  line and "Full Disk Access Settings…" in the menu stay). One new scan starts when you leave System Settings, and one
+  at the next launch, as macOS may ask to quit and reopen the app; without a refusal the block goes away by itself.
+  macOS has no API that tells whether the access is on: the app only knows that folders were refused, and a few system
+  folders may stay refused with it. From macOS 27.3 the access can also be
+  [limited to the folders you choose](https://support.apple.com/en-sg/149699). A folder your user
   cannot read whatever the privacy settings (`du`: "Permission denied", e.g. a root-owned `drwx------` folder) is not
   a Full Disk Access matter: the footer names it instead, in its usual grey and on a line of its own under the update
   time (`not readable by your user: <folder>`, `~`-relative and cut in the middle when long, `+N more` for several),
-  the chip's ⚠︎ turns grey, and hovering that line or that ⚠︎ lists every such folder. When both happen, the Full Disk Access request wins and the folders are still listed on
+  the chip's ⚠︎ turns grey, and hovering that line or that ⚠︎ lists every such folder. When both happen, the macOS refusal wins and the folders are still listed on
   hover. Without Xcode's `simctl`, the iOS runtimes count 0 and the footer says "partial: some sizes could not be
   measured". Grant Full Disk Access to `SohoMonitor.app` in System Settings › Privacy & Security › Full Disk Access.
   Signed with your Apple Development certificate (found in the keychain), the grant survives rebuilds; an ad hoc
-  signature (no certificate) changes at every build and needs it again.
+  signature (no certificate) changes at every build and may need it again (remove SohoMonitor from the list, then add it).
+
+  <img src="docs/images/disk-full-disk-access.png" alt="Disk card after a refused scan, light and dark, demo data: ⚠︎ on the Mail chip, block “macOS refused some folders” with Open Settings… and Dismiss; below, the same with the ad hoc signature note" width="640">
+
 - **Local Network**: macOS asks once whether SohoMonitor may reach devices on the local network (NAS, UniFi
   controller); without it a LAN host is unreachable (for an IP address: "blocked by macOS Local Network privacy").
   Allow it in System Settings › Privacy & Security › Local Network
