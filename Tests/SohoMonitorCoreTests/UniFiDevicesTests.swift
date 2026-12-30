@@ -174,6 +174,18 @@ import Testing
         #expect(statisticsCalls.count == 2)
     }
 
+    @Test(arguments: [(500, [1100, 1100, nil]), (403, [nil, nil, nil])] as [(Int, [Int64?])])
+    func failuresNeverExtendAReading(status: Int, shown: [Int64?]) async throws {
+        try script([(11, "A", "ONLINE")])
+        let fetcher = fetcher()
+        _ = try await devices(fetcher)
+        transport.on(statisticsPath(11), status: status)
+        for expected in shown {
+            clock.advance(.seconds(600))
+            #expect(try await devices(fetcher).rows.first?.uptimeSeconds == expected)
+        }
+    }
+
     @Test func aReadingOlderThanThirtyMinutesIsNotShown() async throws {
         try script((11...20).map { ($0, "D\($0)", "ONLINE") })
         let fetcher = fetcher()

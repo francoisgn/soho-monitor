@@ -261,8 +261,8 @@ with an API key kept in the Keychain; it has two sections, **Internet** and **De
   uptime for an online one, and a mark for a firmware update. A state the app does not know is shown as sent. Devices
   waiting for adoption need UniFi Network 10 or later; an older console shows none.
 - **Uptimes**: one call per device, so at most 4 per refresh (plus the gateway's), each device asked again after 10
-  minutes. With many devices the uptimes appear over several refreshes. An uptime is the one last read, never older
-  than 30 minutes: past that (long pause, long interval, very many devices) the device only reads "Online" until it is
+  minutes. With many devices the uptimes appear over several refreshes. An uptime is the one last read, at each refresh never
+  older than 30 minutes: past that (long pause, long interval, very many devices) the device only reads "Online" until it is
   read again.
 - **States**: no gateway in the site: no Internet section; a call that fails shows its reason in the section; when the
   console does not answer, the last data stays dimmed with its age, then "Unreachable"; a missing or refused key stops
