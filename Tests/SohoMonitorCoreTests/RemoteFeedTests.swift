@@ -46,16 +46,6 @@ import Testing
             })
     }
 
-    private func eventually(
-        _ what: Comment, sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool
-    ) async {
-        for _ in 0..<500 {
-            if condition() { return }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        Issue.record("never happened: \(what)", sourceLocation: sourceLocation)
-    }
-
     private var lastValue: Int? { received.states.last?.data?.value }
 
     @Test func nothingIsAskedWhileThePanelIsHidden() async {
@@ -126,9 +116,7 @@ import Testing
         let poller = try #require(feed.poller)
         let backoff = try #require(await poller.nextAttempt)
         feed.pathChanged(satisfied: true)
-        for _ in 0..<500 where await poller.nextAttempt == backoff {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await eventually("the next attempt moves") { await poller.nextAttempt != backoff }
         #expect(try #require(await poller.nextAttempt) < backoff)
         #expect(log.fetches == 1)
     }

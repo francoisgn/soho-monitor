@@ -452,16 +452,6 @@ import Testing
             now: { Date(timeIntervalSince1970: clock.now.offset.seconds) }, random: { 0 }, fetch: { await fetch() })
     }
 
-    private func eventually(
-        _ what: Comment, sourceLocation: SourceLocation = #_sourceLocation, _ condition: () async -> Bool
-    ) async {
-        for _ in 0..<500 {
-            if await condition() { return }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        Issue.record("never happened: \(what)", sourceLocation: sourceLocation)
-    }
-
     private func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
 
     /// One good cycle at t = 0, then the panel is hidden for `pause`.
