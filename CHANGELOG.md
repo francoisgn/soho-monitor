@@ -5,6 +5,11 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 
 ## Unreleased
 
+### Fixed
+
+- Desktop panel tooltips show (#71): the hover details of the cards (user / system CPU, memory breakdown, disk
+  category details, truncated labels) did not display while the app was inactive, as it normally is.
+
 ### Changed
 
 - Claude and NAS polling follow the panel's on-screen state (#106), like the CPU and memory cards: hidden, fully
