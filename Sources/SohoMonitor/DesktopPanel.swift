@@ -33,6 +33,11 @@ final class DesktopPanelController {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.isMovable = false  // moved by the drag gesture below, which also saves the position
+        // The cards' `.help` tooltips: by default AppKit shows none while the application is inactive, and this agent
+        // app always is (#71). The pointer then works the tooltips of the panel, without activating the app or making
+        // the panel key.
+        // https://developer.apple.com/documentation/appkit/nswindow/allowstooltipswhenapplicationisinactive
+        panel.allowsToolTipsWhenApplicationIsInactive = true
 
         let host = NSHostingController(
             rootView: PanelStack(
