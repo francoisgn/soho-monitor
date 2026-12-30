@@ -89,7 +89,7 @@ A desktop card (above the wallpaper, below every window, on all Spaces) and a me
   once every 6 hours at most (or `scan_interval_minutes` if longer; a failed attempt also waits that long), so the
   menu bar's first line is normally not older than that; a scan in flight is not cancelled. When the panel comes back on screen with a cache older than the interval, one scan
   starts at once and the card shows the cached figures with their age meanwhile. Opening the menu bar menu does the
-  same, whatever the panel's state: the menu shows the cached figures and their age, and the scan runs behind it. One scan
+  same, whatever the panel's state: the menu shows the cached figures with "Scanning…" until the scan ends. One scan
   at a time, across processes too (a lock file next to the cache: `--scan` refuses while the app scans, and the
   reverse). A failed scan is retried after one interval (6 h off screen), not at once. A full pass of a well-filled home folder takes several minutes. iOS simulator runtimes come from
   `xcrun simctl runtime list -j`; the APFS container size, free space and the macOS volumes from `diskutil`.

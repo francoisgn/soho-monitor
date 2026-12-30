@@ -120,7 +120,7 @@ final class AppModel {
     }
 
     /// The menu bar menu was just opened: start the scan if the cache is older than the configured interval, even
-    /// with the panel off screen. Returns at once: the menu shows the cached figures and their age meanwhile.
+    /// with the panel off screen. Returns at once: the menu shows the cached figures and "Scanning…" meanwhile.
     func menuOpened() {
         guard configState.hasValidConfig, isDueOnMenuOpening else { return }
         Task {
