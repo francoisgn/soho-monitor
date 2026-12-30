@@ -106,8 +106,7 @@ public actor UniFiFetcher {
             return .value(internet)
         } catch {
             if Self.endsCycle(error) { throw error }
-            let refused: Int? = if case .authFailed(let status) = error { status } else { nil }
-            uptimes.record(gateway, seconds: nil, refused: refused, at: now())
+            uptimes.recordFailure(gateway, error, at: now())
             return .unavailable(error.message)
         }
     }
@@ -126,7 +125,9 @@ public actor UniFiFetcher {
         var pending: [UniFiDeviceRow] = []
         var pendingNotice: String?
         do throws(UniFiError) {
-            pending = try await client.pendingDevices().items
+            let list = try await client.pendingDevices()
+            if list.isTruncated { pendingNotice = "Pending adoption: list cut short, there may be more" }
+            pending = list.items
                 .filter { device in
                     device.adoptionTargetSiteIDs.contains { $0.lowercased() == siteID.lowercased() }
                 }
@@ -146,17 +147,20 @@ public actor UniFiFetcher {
                 let statistics = try await client.statistics(siteID: siteID, deviceID: device.id)
                 uptimes.record(device, seconds: statistics.uptimeSeconds, at: now())
             } catch {
-                if Self.endsCycle(error) { throw error }
+                // The lists have just been read from this console: one device that does not answer costs only its
+                // uptime, and the other calls wait for the next cycle.
+                let silent = if case .unreachable = error { true } else { false }
+                if !silent && Self.endsCycle(error) { throw error }
                 // Recorded too: a device that cannot be read is not asked again at every cycle.
-                let refused: Int? = if case .authFailed(let status) = error { status } else { nil }
-                uptimes.record(device, seconds: nil, refused: refused, at: now())
+                uptimes.recordFailure(device, error, at: now())
+                if silent { break }
             }
         }
 
         let rows = devices.items.map {
             UniFiDeviceRow(
                 name: $0.name, model: $0.model, state: $0.state, firmwareVersion: $0.firmwareVersion,
-                firmwareUpdatable: $0.firmwareUpdatable, uptimeSeconds: uptimes.seconds($0.id))
+                firmwareUpdatable: $0.firmwareUpdatable, uptimeSeconds: uptimes.seconds($0.id, now: now()))
         }
         return UniFiDevices(
             adopted: rows, total: devices.totalCount, pending: pending, pendingNotice: pendingNotice,

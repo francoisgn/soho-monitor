@@ -140,10 +140,121 @@ import Testing
         #expect(found.rows.first?.uptimeSeconds == nil)
     }
 
-    @Test func aConsoleGoneDuringTheUptimesEndsTheCycle() async throws {
-        try script([(11, "A", "ONLINE")])
+    @Test func aDeviceThatDoesNotAnswerCostsOnlyItsUptime() async throws {
+        try script([(11, "A", "ONLINE"), (12, "B", "ONLINE"), (13, "C", "OFFLINE")])
         transport.on(statisticsPath(11), .failure(.unreachable("timed out")))
-        #expect(await fetcher().fetch() == .failure(.unreachable("timed out")))
+        let fetcher = fetcher()
+        let first = try await devices(fetcher)
+        #expect(first.rows.map(\.name) == ["C", "A", "B"])
+        // The other calls of this cycle wait for the next one.
+        #expect(statisticsCalls == ["11"])
+        let second = try await devices(fetcher)
+        #expect(statisticsCalls == ["11", "12"])
+        #expect(second.rows.map(\.uptimeSeconds) == [nil, nil, 1200])
+    }
+
+    @Test(arguments: [401, 429])
+    func aRefusedKeyOrTooManyRequestsDuringTheUptimesEndTheCycle(status: Int) async throws {
+        try script([(11, "A", "ONLINE")])
+        transport.on(statisticsPath(11), status: status)
+        guard case .failure = await fetcher().fetch() else {
+            Issue.record("expected a failed cycle")
+            return
+        }
+    }
+
+    @Test func aPassingErrorKeepsTheLastReading() async throws {
+        try script([(11, "A", "ONLINE")])
+        let fetcher = fetcher()
+        _ = try await devices(fetcher)
+        clock.advance(.seconds(600))
+        transport.on(statisticsPath(11), status: 500)
+        #expect(try await devices(fetcher).rows.first?.uptimeSeconds == 1100)
+        #expect(try await devices(fetcher).rows.first?.uptimeSeconds == 1100)
+        #expect(statisticsCalls.count == 2)
+    }
+
+    @Test func aReadingOlderThanThirtyMinutesIsNotShown() async throws {
+        try script((11...20).map { ($0, "D\($0)", "ONLINE") })
+        let fetcher = fetcher()
+        for _ in 1...3 { _ = try await devices(fetcher) }
+        clock.advance(.seconds(1_799))
+        #expect(try await devices(fetcher).rows.count { $0.uptimeSeconds != nil } == 10)
+        // A pause: the panel covered, the Mac asleep.
+        clock.advance(.seconds(8 * 3600))
+        for id in 11...20 { uptime(id, seconds: 60) }
+        let found = try await devices(fetcher)
+        #expect(found.rows.count { $0.uptimeSeconds == 60 } == 4)
+        #expect(found.rows.count { $0.uptimeSeconds == nil } == 6)
+    }
+
+    @Test func theOldestReadingsAreRefreshedFirst() async throws {
+        let late = (15...18).map { ($0, "D\($0)", "ONLINE") }
+        let early = (11...14).map { ($0, "D\($0)", "ONLINE") }
+        let fetcher = fetcher()
+        // 15 to 18 are read first, then 11 to 14, listed before them, a minute later.
+        try script((11...14).map { ($0, "D\($0)", "OFFLINE") } + late)
+        _ = try await devices(fetcher)
+        clock.advance(.seconds(60))
+        try script(early + late)
+        _ = try await devices(fetcher)
+        clock.advance(.seconds(600))
+        _ = try await devices(fetcher)
+        #expect(Array(statisticsCalls.suffix(4)) == ["15", "16", "17", "18"])
+    }
+
+    @Test func aNewFirmwareForgetsTheReadingAndTheUpdateMarkFollowsTheList() async throws {
+        try script([(11, "A", "ONLINE")])
+        func list(_ version: String, updatable: Bool) {
+            transport.on(
+                devicesPath, status: 200,
+                body: """
+                    {"totalCount":1,"data":[{"id":"\(UniFiFixtures.id(11))","name":"A","model":"M","state":"ONLINE",\
+                    "features":[],"firmwareVersion":"\(version)","firmwareUpdatable":\(updatable)}]}
+                    """)
+        }
+        let fetcher = fetcher()
+        list("1", updatable: true)
+        #expect(try await devices(fetcher).rows.first?.firmwareUpdatable == true)
+        uptime(11, seconds: 60)
+        list("2", updatable: false)
+        let row = try #require(try await devices(fetcher).rows.first)
+        #expect(row.uptimeSeconds == 60)
+        #expect(row.firmwareUpdatable == false)
+        #expect(row.firmwareVersion == "2")
+        #expect(statisticsCalls.count == 2)
+    }
+
+    @Test func theDetailNamesAnUnknownStateAndAnAvailableUpdate() {
+        func row(_ state: String, updatable: Bool?) -> UniFiDeviceRow {
+            UniFiDeviceRow(name: "A", model: "M", state: state, firmwareUpdatable: updatable)
+        }
+        #expect(row("NEW_ONE", updatable: nil).detail == "A, M, unknown state NEW_ONE")
+        #expect(row("OFFLINE", updatable: true).detail == "A, M, Offline, firmware update available")
+        #expect(row("OFFLINE", updatable: false).detail == "A, M, Offline")
+    }
+
+    @Test func aListThatGivesNoneOfItsDevicesIsNotAnEmptySite() {
+        let devices = UniFiDevices(adopted: [], total: 3)
+        #expect(!devices.isEmpty)
+        #expect(devices.truncationText == "Showing first 0 of 3 devices")
+    }
+
+    @Test func aCutPendingListSaysSo() async throws {
+        try script([(11, "A", "ONLINE")])
+        transport.on(
+            pendingPath,
+            .success(
+                HTTPResponse(
+                    status: 200,
+                    body: Data(
+                        """
+                        {"totalCount":2,"data":[{"model":"AP-NEW","state":"PENDING_ADOPTION",\
+                        "adoptionTargetSiteIds":["\(UniFiFixtures.id(1))"]}]}
+                        """.utf8))),
+            .success(HTTPResponse(status: 200, body: Data(#"{"totalCount":2,"data":[]}"#.utf8))))
+        let found = try await devices(fetcher())
+        #expect(found.pendingNotice == "Pending adoption: list cut short, there may be more")
     }
 
     @Test func onlyThisSitesPendingDevicesAreListedAfterTheCriticalOnes() async throws {

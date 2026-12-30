@@ -98,7 +98,7 @@ public struct UniFiDevices: Sendable, Equatable {
         self.uptimeNotice = uptimeNotice
     }
 
-    public var isEmpty: Bool { rows.isEmpty }
+    public var isEmpty: Bool { rows.isEmpty && adopted == 0 }
 
     public var pills: [CardPill] {
         var pills = [
@@ -136,12 +136,17 @@ struct UniFiUptimes {
     /// over several cycles.
     static let callsPerCycle = 4
     static let refreshAge = Duration.seconds(600)
+    /// An older reading is not shown: the device may have restarted since (panel covered, Mac asleep, long interval).
+    static let maximumAge = Duration.seconds(1800)
 
     private struct Reading {
         var seconds: Int64?
+        /// When `seconds` was read.
+        var readAt: ContinuousClock.Instant
+        /// The last call, answered or not.
+        var triedAt: ContinuousClock.Instant
         /// The key may not read this device's statistics.
         var refused: Int?
-        var at: ContinuousClock.Instant
         /// An upgrade restarts the device.
         var firmware: String?
     }
@@ -158,24 +163,37 @@ struct UniFiUptimes {
         }
     }
 
-    /// The online devices to ask now: never read first, then the oldest, `callsPerCycle` at most.
+    /// The online devices to ask now: never asked first, then the longest ago, `callsPerCycle` at most.
     func due(_ devices: [UniFiDevice], now: ContinuousClock.Instant) -> [UniFiDevice] {
         let online = devices.filter { $0.state == UniFiInternet.online }
         let unread = online.filter { readings[$0.id] == nil }
-        let old = online.compactMap { device in readings[device.id].map { (device, $0.at) } }
+        let old = online.compactMap { device in readings[device.id].map { (device, $0.triedAt) } }
             .filter { $0.1.duration(to: now) >= Self.refreshAge }
             .sorted { $0.1 < $1.1 }
             .map(\.0)
         return Array((unread + old).prefix(Self.callsPerCycle))
     }
 
-    mutating func record(_ device: UniFiDevice, seconds: Int64?, refused: Int? = nil, at: ContinuousClock.Instant) {
+    /// The device answered; `seconds` nil or negative: it gives no uptime.
+    mutating func record(_ device: UniFiDevice, seconds: Int64?, at: ContinuousClock.Instant) {
         readings[device.id] = Reading(
-            seconds: seconds.flatMap { $0 >= 0 ? $0 : nil }, refused: refused, at: at,
+            seconds: seconds.flatMap { $0 >= 0 ? $0 : nil }, readAt: at, triedAt: at,
             firmware: device.firmwareVersion)
     }
 
-    func seconds(_ id: String) -> Int64? { readings[id]?.seconds }
+    /// The call failed. A refusal (403) drops the reading; a passing failure keeps the last one.
+    mutating func recordFailure(_ device: UniFiDevice, _ error: UniFiError, at: ContinuousClock.Instant) {
+        let refused: Int? = if case .authFailed(let status) = error { status } else { nil }
+        let last = refused == nil ? readings[device.id] : nil
+        readings[device.id] = Reading(
+            seconds: last?.seconds, readAt: last?.readAt ?? at, triedAt: at, refused: refused,
+            firmware: device.firmwareVersion)
+    }
+
+    func seconds(_ id: String, now: ContinuousClock.Instant) -> Int64? {
+        guard let reading = readings[id], reading.readAt.duration(to: now) < Self.maximumAge else { return nil }
+        return reading.seconds
+    }
 
     var notice: String? {
         readings.values.compactMap(\.refused).first.map { "Uptime: no permission (HTTP \($0))" }
