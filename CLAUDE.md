@@ -3,7 +3,7 @@
 Instructions for coding agents (Claude Code reads this file; other agents read `AGENTS.md`). Product details: [README.md](README.md).
 
 <!-- harness:begin harness -->
-## Shared harness: Belayline 0.10.0
+## Shared harness: Belayline 1.1.0
 
 This block is managed by `scripts/harness-sync.sh`, which lives in the [Belayline](https://github.com/francoisgn/belayline-agentic-harness) harness repository, not in this repository: do not edit it here (propose changes in the harness). To update: skill `/harness-update`, or, from the root of this repository, clone the harness at the wanted tag next to it (`git clone --depth 1 --branch vX.Y.Z https://github.com/francoisgn/belayline-agentic-harness.git ../belayline`) then run `../belayline/scripts/harness-sync.sh --target .` (`.harness/docs/ADOPTION.md` §Updates).
 
@@ -12,7 +12,7 @@ This block is managed by `scripts/harness-sync.sh`, which lives in the [Belaylin
 @.harness/docs/ESSENTIALS.md
 
 Read as the task requires (not loaded by default): method `.harness/docs/METHODOLOGY.md`, conventions `.harness/docs/CONVENTIONS.md`, lessons `.harness/docs/LESSONS.md` (self-review before every PR), reviews `.harness/docs/REVIEW-ROUNDS.md`, orchestration and model choice `.harness/docs/ORCHESTRATION.md`, branches and releases `.harness/docs/BRANCHING-RELEASE.md`, CI budget and security `.harness/docs/CI-BUDGET.md`, project README `.harness/docs/README-STANDARD.md`, Mac handoff `.harness/docs/MAC-HANDOFF.md`.
-Skills: `/intent`, `/lot-start`, `/lot-finish`, `/local-check`, `/review-round`, `/feedback-triage`, `/lessons-check`, `/readme-update`, `/status-report`, `/compliance-review`, `/lesson-propose`, `/harness-update`.
+Skills: `/intent`, `/lot-start`, `/lot-finish`, `/local-check`, `/review-round`, `/feedback-triage`, `/lessons-check`, `/readme-update`, `/status-report`, `/lesson-propose`, `/harness-update`.
 <!-- harness:end harness -->
 
 ## The project
@@ -68,8 +68,9 @@ UI changes: run the bundled app and look at it (screenshot in the PR); a passing
 - CI (`.github/workflows/ci.yml`): pre-commit on Linux, swift-format / build / tests / bundle on GitHub-hosted
   `macos-26` (skipped on a draft and on a PR that only changes `docs/` or root `*.md` files), gitleaks on the full
   history. Never a self-hosted runner (public repository). Harness workflows:
-  `harness.yml` (label, issue and PR hygiene, the `merge-gate` commit status) and `harness-sync.yml` (Monday: a
-  draft PR when a newer Belayline tag exists; its CI starts on the move to "Ready").
+  `harness.yml` (label and issue hygiene), `harness-pr.yml` (PR hygiene, the `merge-gate` commit status: a required
+  check of `main` once #163 is merged) and `harness-sync.yml` (Monday: a draft PR when a newer Belayline tag exists;
+  its CI starts on the move to "Ready").
 - CodeRabbit: `coderabbit-trigger.yml` posts `@coderabbitai review` once when a PR to `main` becomes ready (under 10
   stars CodeRabbit does not review on its own); never on later pushes: ask again by hand with the same comment. It
   needs the secret `CODERABBIT_TRIGGER_TOKEN` (one fine-grained token of the owner shared by the owner's public
@@ -84,18 +85,19 @@ UI changes: run the bundled app and look at it (screenshot in the PR); a passing
 
 The author squash-merges its own PR, and only through this procedure (every PR an agent merges, #132):
 
-1. Ready for review, then `gh pr checks <pr> --watch --required` until the required checks are green.
+1. Ready for review, verdict posted on the PR, then `gh pr checks <pr> --watch --required` until the required checks
+   are green (`merge-gate`, once required, stays red until the verdict is there).
 2. `GH_TOKEN=$(gh auth token) python3 .harness/scripts/merge-gate.py <pr> --repo francoisgn/soho-monitor
    --ignore-check "gate / Merge gate"` (read-only; the ignored check is the gate's own job). Merge only on
    `may merge` (exit 0); `not ready` (exit 1), `could not check` (exit 2) or `waiting` (exit 3: CI still running is
    the only missing line) is never a go: fix what it names, or wait, and run it again.
-3. By hand, until a pending upstream fix of the gate is synced (`merge-gate` is not a required check meanwhile,
-   AGENTS.md): every adversarial verdict line on the PR was posted by the owner account, `francoisgn`. Comments:
-   `gh api repos/francoisgn/soho-monitor/issues/<pr>/comments --paginate --jq '.[] | select((.body // "") | test("\\*\\*Adversarial review")) | .user.login'`;
-   reviews: the same on `pulls/<pr>/reviews`. Any other author: do not merge, tell the operator.
-4. `gh pr merge <pr> --squash --match-head-commit <the 40-character sha the gate printed> --delete-branch`.
+3. `gh pr merge <pr> --squash --match-head-commit <the 40-character sha the gate printed> --delete-branch`.
 
-The gate wants an adversarial verdict line naming the **exact head**
+The `merge-gate` status is recomputed on PR events, PR comments and the end of a `CI` run, not when CodeQL ends: if it
+is still pending with every check finished, re-run the last `gate / Merge gate` job.
+
+The gate counts only verdicts whose author has write access to the repository (others are printed as ignored), and
+wants an adversarial verdict line naming the **exact head**
 (`**Adversarial review (<model>): APPROVED** — head <sha>`, `.harness/docs/REVIEW-ROUNDS.md` §Traceability):
 
 - **Never merge on CHANGES REQUESTED**, even when the fix looks trivial: fix, then a new verdict on the new head.

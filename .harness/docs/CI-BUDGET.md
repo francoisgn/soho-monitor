@@ -149,6 +149,28 @@ Full pipeline in one call: `security.yml` (Semgrep CE, Trivy `fs`, gitleaks, in 
 `p/default p/secrets p/github-actions`, add those of the language, e.g. `p/swift`); `docs-security.yml`
 for docs and workflows. Call both without doubling gitleaks (input `gitleaks: false` on one of them).
 
+**Accepted advisories** (input `trivy-ignorefile` of `security.yml`, default empty: no ignore file). A project that
+accepts an advisory, for example one fixed only in a major version its framework cannot take yet, records it in its
+audit script; Trivy does not read that exception and keeps the job red on every PR and every weekly run, where a new
+finding no longer shows. Set the input to a file of the repository, path from its root (e.g. `.trivyignore`): the
+Trivy step then runs with `--ignorefile /src/<path>`. Trivy runs in a container with the repository mounted at
+`/src`, so a `.trivyignore` at the root is not read unless the input names it. A path outside the repository or a
+file that does not exist fails the step (Trivy would skip a missing file without a word).
+
+```text
+# 2026-12-09 tar: fixed only in tar 8, the framework requires tar ^7. Remove when the framework takes tar 8.
+CVE-2026-00000 exp:2027-03-09
+```
+
+- one advisory id per line, written as Trivy prints it (often the `CVE-…` id where the audit tool gives `GHSA-…`);
+- above it, a comment line (`#`) with the date of the decision and the condition that removes the entry;
+- `exp:YYYY-MM-DD` after the id: Trivy stops ignoring the advisory from that date, so the exception comes back for
+  a decision instead of staying for ever;
+- the same advisories as the project's audit exception, no more: change both in the same PR.
+
+The file is read as a list of ids for every Trivy scanner; `security.yml` only runs the vulnerability scanner. A
+file named `.yml` or `.yaml` is read in Trivy's YAML format (experimental in Trivy 0.62; per-path entries).
+
 ### Secrets and variables: nothing hard-coded
 - **No secret in the repository**, not even hand-encrypted, not even in tests: GitHub secrets (repository,
   environment, organisation) or a vault; in a cloud session, the environment's network secrets, never pasted into
