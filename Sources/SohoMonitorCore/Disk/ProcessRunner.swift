@@ -5,7 +5,22 @@ import Synchronization
 /// priority and its I/O may be throttled (Apple, Energy Efficiency Guide for Mac Apps, "Prioritize Work with Quality
 /// of Service Classes"), so a long `du` pass does not slow down the user's work.
 public struct ProcessRunner: CommandRunning, EnvironmentCommandRunning {
-    public init() {}
+    private let schedule: @Sendable (@escaping @Sendable () -> Void) -> Void
+    private let beforeSpawn: @Sendable () -> Void
+
+    public init() {
+        self.init(schedule: { work in DispatchQueue.global(qos: .background).async { work() } })
+    }
+
+    /// For the tests, which cancel at a chosen point: `schedule` runs the block that starts the process, `beforeSpawn`
+    /// is called in it between the last cancellation check and the spawn.
+    init(
+        schedule: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void,
+        beforeSpawn: @escaping @Sendable () -> Void = {}
+    ) {
+        self.schedule = schedule
+        self.beforeSpawn = beforeSpawn
+    }
 
     /// Stops every command still running (called when the app quits: a child `du` would otherwise outlive it).
     public static func terminateRunning() {
@@ -22,10 +37,13 @@ public struct ProcessRunner: CommandRunning, EnvironmentCommandRunning {
         try await start(executable, arguments, environment: environment)
     }
 
-    /// `environment: nil` inherits the app's environment.
+    /// `environment: nil` inherits the app's environment. A task cancelled before its process is spawned (already
+    /// cancelled, or while it waits for the queue) starts none and gets `CancellationError`; a task cancelled later
+    /// gets the output of the process it stopped.
     private func start(_ executable: String, _ arguments: [String], environment: [String: String]?) async throws
         -> CommandOutput
     {
+        try Task.checkCancellation()
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -40,11 +58,17 @@ public struct ProcessRunner: CommandRunning, EnvironmentCommandRunning {
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 // Both pipes are drained on their own threads: a full stderr pipe would otherwise block `du`.
-                DispatchQueue.global(qos: .background).async {
+                schedule {
+                    // Cancelled while waiting for the queue: nothing to start.
+                    guard !cancelled.isSet else {
+                        continuation.resume(throwing: CancellationError())
+                        return
+                    }
                     do {
+                        beforeSpawn()
                         try process.run()
                         RunningProcesses.shared.insert(process)
-                        // Cancelled before the process existed: onCancel found nothing to stop.
+                        // Cancelled during the spawn: onCancel found nothing to stop.
                         if cancelled.isSet { process.terminate() }
                     } catch {
                         continuation.resume(throwing: ProbeError.commandFailed("cannot run \(executable): \(error)"))
