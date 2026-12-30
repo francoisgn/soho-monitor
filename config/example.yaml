@@ -125,7 +125,8 @@ disk:
 # One block per Claude Code profile, in this order: a bar with the weekly limit (all models), then one line (ring,
 # percent, reset) per 5-hour session and per-model weekly limit. Figures come from Claude Code itself through a
 # helper bundled with the app (docs/adr/0001-claude-usage-source.md): it needs Node.js 18.14+ and Claude Code installed, and each profile
-# logged in once (`CLAUDE_CONFIG_DIR=<config_dir> claude`, then /login). No prompt is sent, nothing is spent.
+# logged in once (`CLAUDE_CONFIG_DIR=<config_dir> claude`, then /login; plain `claude` for ~/.claude). No prompt is sent, nothing is
+# spent.
 claude:
   # Minutes between two refreshes (1 to 1440), only while the desktop panel is on screen (not hidden, fully covered,
   # screen locked or display asleep); back on screen, each profile last tried at least this long ago is refreshed
@@ -133,7 +134,7 @@ claude:
   refresh_minutes: 5
   # label        name shown in the card (unique)
   # config_dir   the profile's CLAUDE_CONFIG_DIR (`~` allowed); a missing directory is a warning, and the card
-  #              says so (the app never creates it)
+  #              says so (the app never creates it). ~/.claude is the default profile, the login of a plain `claude`
   accounts:
     - label: Work
       config_dir: ~/.claude-work

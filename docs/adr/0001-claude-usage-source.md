@@ -72,6 +72,10 @@ directory only.
   Code binary with their own Claude subscription". Here the official binary does the call with its own login.
 - Claude Code status line (<https://code.claude.com/docs/en/statusline.md>): its `rate_limits` field has the 5-hour
   and 7-day windows only, no per-model row, and only while a local session runs.
+- Default profile (added 2026-12-30, #196): with `CLAUDE_CONFIG_DIR=~/.claude`, `claude auth status` creates
+  `~/.claude/.claude.json`; without the variable, `~/.claude.json` (observed on Linux). Claude Code authentication,
+  "Credential management" (<https://code.claude.com/docs/en/authentication.md>): with the variable set, Claude Code
+  "keys the macOS Keychain entry to that directory too".
 
 ## Rejected
 
@@ -90,5 +94,6 @@ directory only.
   failure degrades the card to "unavailable" for that profile with the helper's message; the last good figures stay,
   dimmed, with their age. A newer SDK is taken deliberately (bump `package.json`, `npm install`, check the card).
 - Runtime requirements: Node.js 18.14 or later and Claude Code installed, each profile logged in once with
-  `CLAUDE_CONFIG_DIR=<dir> claude`. Each refresh starts `node` and `claude` for about a second per profile.
+  `CLAUDE_CONFIG_DIR=<dir> claude` (plain `claude` for `~/.claude`, the default profile: the app then leaves the
+  variable unset). Each refresh starts `node` and `claude` for about a second per profile.
 - A profile's directory must exist: the app does not run the helper for a missing one (Claude Code would create it).

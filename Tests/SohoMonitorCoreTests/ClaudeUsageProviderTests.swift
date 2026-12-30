@@ -75,10 +75,32 @@ private final class FakeHelperRunner: EnvironmentCommandRunning, Sendable {
         #expect(call.executable == "/opt/homebrew/bin/node")
         #expect(call.arguments == ["/App/Resources/claude-usage/usage.mjs"])
         #expect(call.environment["CLAUDE_CONFIG_DIR"] == "/Users/me/.claude-work")
+        #expect(call.environment["SOHO_CLAUDE_DEFAULT_PROFILE"] == nil)
         #expect(call.environment["SOHO_CLAUDE_EXECUTABLE"] == "/Users/me/.local/bin/claude")
         #expect(call.environment["PATH"] == "/opt/homebrew/bin:/Users/me/.local/bin:/usr/bin")
         #expect(call.environment["HOME"] == "/Users/me")
         #expect(call.environment["LANG"] == "en_US.UTF-8")
+    }
+
+    /// `CLAUDE_CONFIG_DIR=~/.claude` is not the default profile: Claude Code then reads another `.claude.json`
+    /// and another Keychain entry. The default profile is the variable left out.
+    @Test(arguments: ["/Users/me/.claude", "/Users/me/.claude/"])
+    func theDefaultProfileRunsWithoutAConfigDirectory(directory: String) async throws {
+        let runner = FakeHelperRunner(output: ClaudeFixtures.output(ClaudeFixtures.max))
+        _ = await provider(runner).fetch(ClaudeAccount(label: "Personal", configDir: directory))
+        let environment = try #require(runner.recorded.first).environment
+        #expect(environment["CLAUDE_CONFIG_DIR"] == nil)
+        #expect(environment["SOHO_CLAUDE_DEFAULT_PROFILE"] == "1")
+    }
+
+    /// The remedy differs: a login made with `CLAUDE_CONFIG_DIR=~/.claude` is not the one the app reads.
+    @Test func theLoginRemedyFitsTheProfile() async {
+        let loggedOut = #"{"subscription_type":null,"rate_limits_available":false,"limits":null}"#
+        let runner = FakeHelperRunner(output: ClaudeFixtures.output(loggedOut))
+        let standard = ClaudeAccount(label: "Personal", configDir: "/Users/me/.claude")
+        #expect(await provider(runner).fetch(standard) == .failure(.defaultProfileNotLoggedIn))
+        #expect(await provider(runner).fetch(account) == .failure(.notLoggedIn))
+        #expect(!ClaudeUsageProblem.defaultProfileNotLoggedIn.message.contains("with this CLAUDE_CONFIG_DIR"))
     }
 
     /// Claude Code would use a key, a token or another endpoint from the environment instead of the profile login.
