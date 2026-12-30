@@ -6,14 +6,18 @@ public struct UniFiSnapshot: Sendable, Equatable {
     public var internet: RemoteSection<UniFiInternet>
     /// Nil only in previews: the device list is read by every cycle.
     public var devices: UniFiDevices?
+    /// `.off` only in previews: every cycle reads the client list.
+    public var clients: RemoteSection<UniFiClients>
     /// TLS state of the connection, for the card's warning.
     public var trust: TLSTrustState?
 
     public init(
-        internet: RemoteSection<UniFiInternet> = .off, devices: UniFiDevices? = nil, trust: TLSTrustState? = nil
+        internet: RemoteSection<UniFiInternet> = .off, devices: UniFiDevices? = nil,
+        clients: RemoteSection<UniFiClients> = .off, trust: TLSTrustState? = nil
     ) {
         self.internet = internet
         self.devices = devices
+        self.clients = clients
         self.trust = trust
     }
 }
@@ -21,8 +25,9 @@ public struct UniFiSnapshot: Sendable, Equatable {
 /// One polling cycle of the UniFi card, for `RemotePoller`: the site (asked for once), its devices, then what each
 /// section needs, one request at a time.
 ///
-/// Requests of a cycle: the device list, the pending devices (one call for up to 200), the gateway's statistics and at
-/// most `UniFiUptimes.callsPerCycle` other statistics for uptimes.
+/// Requests of a cycle: the device list, the pending devices (one call for up to 200), the gateway's statistics, at
+/// most `UniFiUptimes.callsPerCycle` other statistics for uptimes, and the client list (one call per 200 clients, up
+/// to the client's page cap).
 ///
 /// A failure ends the whole cycle when it concerns the console or the key (unreachable, TLS refused, key missing or
 /// refused, too many requests) or when the device list, which the sections share, cannot be read. Any other failure
@@ -36,6 +41,7 @@ public actor UniFiFetcher {
     private var siteID: String?
     private var downloads: RingBuffer<Double>
     private var uploads: RingBuffer<Double>
+    private var clientTotals: RingBuffer<Double>
     private var uptimes = UniFiUptimes()
     private let now: @Sendable () -> ContinuousClock.Instant
     /// The TLS refusal behind the last cycle, for the fingerprint to pin; nil when it ended any other way.
@@ -51,6 +57,7 @@ public actor UniFiFetcher {
         self.trust = trust
         downloads = RingBuffer(capacity: historyCapacity)
         uploads = RingBuffer(capacity: historyCapacity)
+        clientTotals = RingBuffer(capacity: historyCapacity)
     }
 
     public func fetch() async -> Result<UniFiSnapshot, RemoteFailure> {
@@ -59,8 +66,9 @@ public actor UniFiFetcher {
             uptimes.keep(devices.items)
             let internet = try await fetchInternet(siteID: site, devices: devices)
             let section = try await fetchDevices(siteID: site, devices: devices)
+            let clients = try await fetchClients(siteID: site)
             lastTLSFailure = nil
-            return .success(UniFiSnapshot(internet: internet, devices: section, trust: trust()))
+            return .success(UniFiSnapshot(internet: internet, devices: section, clients: clients, trust: trust()))
         } catch {
             lastTLSFailure = if case .tls(let failure) = error { failure } else { nil }
             return .failure(error.remoteFailure)
@@ -165,6 +173,22 @@ public actor UniFiFetcher {
         return UniFiDevices(
             adopted: rows, total: devices.totalCount, pending: pending, pendingNotice: pendingNotice,
             uptimeNotice: uptimes.notice)
+    }
+
+    // MARK: Clients
+
+    /// Counted from the list, not asked for by type: the document does not say that `totalCount` follows a filter.
+    private func fetchClients(siteID: String) async throws(UniFiError) -> RemoteSection<UniFiClients> {
+        do throws(UniFiError) {
+            let list = try await client.clients(siteID: siteID)
+            var clients = UniFiClients(types: list.items.map(\.type), total: list.totalCount)
+            clientTotals.append(Double(clients.total))
+            clients.history = clientTotals.elements
+            return .value(clients)
+        } catch {
+            if Self.endsCycle(error) { throw error }
+            return .unavailable(error.message)
+        }
     }
 
     /// True for what concerns the console or the key, not one resource.

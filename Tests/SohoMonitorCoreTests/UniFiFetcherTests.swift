@@ -21,6 +21,7 @@ import Testing
         try transport.on(sites, fixture: "sites")
         try transport.on(devices, fixture: "devices")
         try transport.on(statistics, fixture: "device-statistics")
+        try transport.on("/v1/sites/\(UniFiFixtures.id(1))/clients", fixture: "clients")
     }
 
     private func scriptDevices(_ items: [(id: Int, state: String, feature: String)], total: Int? = nil) {
@@ -70,14 +71,15 @@ import Testing
                     trust: .trusted))
     }
 
-    @Test func theSiteIsAskedForOnceAndNoCycleReadsWansOrClients() async throws {
+    @Test func theSiteIsAskedForOnceAndNoCycleReadsWans() async throws {
         try scriptFixtures()
         let fetcher = fetcher()
         _ = await fetcher.fetch()
         _ = await fetcher.fetch()
         let office = statistics.replacingOccurrences(of: UniFiFixtures.id(11), with: UniFiFixtures.id(14))
         let pending = "/v1/pending-devices"
-        #expect(paths == [sites, devices, statistics, pending, office, devices, statistics, pending])
+        let clients = "/v1/sites/\(UniFiFixtures.id(1))/clients"
+        #expect(paths == [sites, devices, statistics, pending, office, clients, devices, statistics, pending, clients])
     }
 
     @Test func theHistoryKeepsTheLastSamplesInOrder() async throws {
@@ -136,7 +138,7 @@ import Testing
         #expect(internet == UniFiInternet(gatewayState: "OFFLINE", download: nil, upload: nil))
         #expect(internet.gatewayPill?.text == "Gateway offline")
         #expect(internet.gatewayPill?.tint == .level(.critical))
-        #expect(paths == [sites, devices, "/v1/pending-devices"])
+        #expect(paths == [sites, devices, "/v1/pending-devices", "/v1/sites/\(UniFiFixtures.id(1))/clients"])
     }
 
     @Test func anotherGatewayStateIsShownAsSent() {
@@ -273,6 +275,20 @@ import Testing
         let devices = try #require(try await UniFiFetcher(client: client, trust: { nil }).fetch().get().devices)
         #expect(devices.rows.map(\.name) == ["Access Point", "AP-TEST", "Old Switch", "Gateway", "Office AP"])
         #expect(devices.rows.suffix(2).map(\.statusText) == ["1 d 2 h", "14 d 7 h"])
+    }
+
+    @Test func theDemoShowsTheClientCounts() async throws {
+        let directory = try #require(Bundle.module.url(forResource: "Fixtures/UniFi", withExtension: nil))
+        let transport = UniFiReplayTransport(directory: directory)
+        let client = UniFiClient(
+            baseURL: UniFiConfig(host: "console.example.test").baseURL, apiKey: { .success("demo") },
+            transport: transport)
+        let snapshot = try await UniFiFetcher(client: client, trust: { nil }).fetch().get()
+        guard case .value(let clients) = snapshot.clients else {
+            Issue.record("no client section: \(snapshot)")
+            return
+        }
+        #expect(clients.pills.map(\.text) == ["5 clients", "1 wired", "2 wireless", "1 VPN"])
     }
 
     @Test func aMissingFileIsA404() async throws {
