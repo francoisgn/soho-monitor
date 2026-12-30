@@ -14,6 +14,10 @@ Notable changes, newest first. Entries accumulate under "Unreleased" until the f
 
 ### Added
 
+- UniFi card, Internet section (#30): download and upload rates of the gateway's uplink with their history, polled
+  every `unifi.interval_seconds` (at least 30) while the panel is on screen; new `unifi:` section (`host`,
+  `keychain_item`, `tls`, `interval_seconds`). The WAN state and address are not shown: the integration API does not
+  give them. `SOHO_MONITOR_UNIFI_DEMO` plays recorded answers back.
 - `SohoMonitorBench` (#114): opt-in micro-benchmarks of the hot Core functions (`swift run -c release
   SohoMonitorBench [filter] [--json file]`), no extra dependency, never run by `swift test` or CI.
 - NAS card (#23, #24, #25, #26, #27): volume usage and health, storage pool and disk health, CPU · RAM · disk

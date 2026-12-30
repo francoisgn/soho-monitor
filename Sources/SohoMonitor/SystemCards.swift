@@ -74,18 +74,7 @@ private struct CardPills: View {
     let accent: Color
 
     var body: some View {
-        PillRow(
-            pills: card.pills.map { pill in
-                InfoPill(text: pill.text, tint: color(pill.tint), help: pill.help, spoken: pill.spoken)
-            })
-    }
-
-    private func color(_ tint: CardPill.Tint?) -> Color? {
-        switch tint {
-        case nil: nil
-        case .critical: CardColor.critical
-        case .level(let level): CardColor.tint(level, accent: accent)
-        }
+        PillRow(pills: card.pills.map { InfoPill($0, accent: accent) })
     }
 }
 

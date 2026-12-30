@@ -16,6 +16,9 @@ public enum SparklineScale {
         case unit
         /// Stretched from the lowest to the highest value; a flat history sits in the middle.
         case auto
+        /// From zero to the highest value (rates): small variations of a quiet line stay small. Below zero or
+        /// non-finite → 0.
+        case fromZero
     }
 
     public static func normalized(_ values: [Double], domain: Domain) -> [Double] {
@@ -28,6 +31,9 @@ public enum SparklineScale {
                 return values.map { _ in 0.5 }
             }
             return values.map { $0.isFinite ? ($0 - low) / (high - low) : 0.5 }
+        case .fromZero:
+            guard let high = values.filter(\.isFinite).max(), high > 0 else { return values.map { _ in 0 } }
+            return values.map { MetricFraction.clamped($0 / high) ?? 0 }
         }
     }
 }

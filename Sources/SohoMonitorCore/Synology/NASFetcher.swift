@@ -1,15 +1,7 @@
 import Foundation
 
 /// One part of the NAS card.
-public enum NASSection<Value: Sendable & Equatable>: Sendable, Equatable {
-    /// Not in `synology.sections`: never fetched, not shown.
-    case off
-    /// The API is not on this NAS (the Docker package is not installed): hidden, no error.
-    case absent
-    case value(Value)
-    /// Why it is missing ("no permission for SYNO.Storage.CGI.Storage"); the other sections still show.
-    case unavailable(String)
-}
+public typealias NASSection<Value: Sendable & Equatable> = RemoteSection<Value>
 
 /// What one polling cycle brought back.
 public struct NASSnapshot: Sendable, Equatable {

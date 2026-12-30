@@ -14,4 +14,9 @@ public enum UniFiConnection {
             }
         }
     }
+
+    /// A transport for this console: its host and TLS policy.
+    public static func transport(for config: UniFiConfig) -> URLSessionTransport {
+        URLSessionTransport(host: config.host, port: UniFiConfig.port, policy: config.tls)
+    }
 }

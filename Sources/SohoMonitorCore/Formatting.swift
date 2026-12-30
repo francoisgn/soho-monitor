@@ -39,6 +39,19 @@ public enum MemoryFormat {
     }
 }
 
+/// Network rates in bits per second, decimal units, as the UniFi console shows them.
+public enum BitRateFormat {
+    /// "850 kbps", "34.0 Mbps", "2.50 Gbps"; negative reads as zero. The thresholds are on the rounded value, as in
+    /// `ByteFormat`: never "1000 kbps".
+    public static func short(_ bitsPerSecond: Double) -> String {
+        let kilobits = max(0, bitsPerSecond) / 1000
+        if kilobits < 999.5 { return String(format: "%.0f kbps", kilobits) }
+        let megabits = kilobits / 1000
+        if megabits < 999.95 { return String(format: "%.1f Mbps", megabits) }
+        return String(format: "%.2f Gbps", megabits / 1000)
+    }
+}
+
 /// Percentages, all rounded the same way (half away from zero).
 public enum PercentFormat {
     /// The large figure of a card: `0.234` → "23%"; nil or NaN → "—" (never a fake 0 %).

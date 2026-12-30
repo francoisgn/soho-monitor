@@ -21,6 +21,10 @@ struct PanelStack: View {
                 SynologyCard(model: model.synology)
                     .frame(width: PanelMetrics.outerWidth)
             }
+            if model.unifi.isEnabled {
+                UniFiCard(model: model.unifi)
+                    .frame(width: PanelMetrics.outerWidth)
+            }
         }
         .environment(\.tileOpacity, model.tileOpacity)
         .environment(\.panelActions, PanelActions(onDrag: onDrag, onResetPosition: onResetPosition))

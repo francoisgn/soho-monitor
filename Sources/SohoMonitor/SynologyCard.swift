@@ -275,6 +275,9 @@ private struct StatusRow: View {
 
 struct FingerprintRow: View {
     var fingerprint: CertificateFingerprint
+    var advice =
+        "Compare it with the certificate in DSM (Control Panel › Security › Certificate) before putting it "
+        + "in tls.pin_sha256."
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -293,11 +296,9 @@ struct FingerprintRow: View {
                 .buttonStyle(.borderless)
                 .help("Copy the fingerprint")
             }
-            Text(
-                "Compare it with the certificate in DSM (Control Panel › Security › Certificate) before putting it "
-                    + "in tls.pin_sha256."
-            )
-            .font(.caption).foregroundStyle(.secondary)
+            Text(advice)
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
