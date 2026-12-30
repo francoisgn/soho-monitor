@@ -362,16 +362,6 @@ import Testing
     }
 
     /// Waits in real time, at most 5 s: a regression fails with its name instead of hanging the run.
-    private func eventually(
-        _ what: Comment, sourceLocation: SourceLocation = #_sourceLocation, _ condition: () async -> Bool
-    ) async {
-        for _ in 0..<500 {
-            if await condition() { return }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        Issue.record("never happened: \(what)", sourceLocation: sourceLocation)
-    }
-
     @Test func aCycleInFlightWhenThePanelGoesOffScreenFinishesAndIsKept() async {
         let fetch = GatedFetch()
         let poller = poller(fetch)

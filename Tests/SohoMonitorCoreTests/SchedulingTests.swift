@@ -5,17 +5,6 @@ import Testing
 @testable import SohoMonitorCore
 
 /// Waits in real time, at most 5 s, for `condition`: a regression then fails with its name instead of hanging.
-private func eventually(
-    _ what: Comment, isolation: isolated (any Actor)? = #isolation, sourceLocation: SourceLocation = #_sourceLocation,
-    _ condition: () async -> Bool
-) async {
-    for _ in 0..<500 {
-        if await condition() { return }
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-    Issue.record("never happened: \(what)", sourceLocation: sourceLocation)
-}
-
 @Suite(.timeLimit(.minutes(1))) struct BroadcastTests {
     @Test func aReaderGetsTheCurrentValueAtOnceThenEveryChange() async {
         let broadcast = Broadcast(0)
@@ -114,26 +103,20 @@ private func eventually(
         }
     }
 
+    /// A lost wake leaves the pause asleep for good: the suite's time limit then cancels the test, which wakes the
+    /// loop and fails by name. No deadline of its own, so a loaded machine cannot fail it (#178).
     @Test func anEventQueuedOnTheLoopsActorAlwaysFindsTheSleepToWake() async {
         let loop = Loop(clock: clock)
         for _ in 1...200 {
             let pause = Task { await loop.pauseWithAnEventQueued() }
-            let woken = await withTaskGroup(of: Bool.self) { group in
-                group.addTask {
-                    await pause.value
-                    return true
-                }
-                group.addTask {
-                    // Lost: wake it from here so that the group (which waits for every child) ends with a failure.
-                    guard (try? await Task.sleep(for: .seconds(1))) != nil else { return true }
-                    await loop.wakeUp()
-                    return false
-                }
-                let first = await group.next() ?? false
-                group.cancelAll()
-                return first
+            let lost = Mutex(false)
+            await withTaskCancellationHandler {
+                await pause.value
+            } onCancel: {
+                lost.withLock { $0 = true }
+                Task { await loop.wakeUp() }
             }
-            guard woken else {
+            guard !lost.withLock({ $0 }) else {
                 Issue.record("a wake queued on the loop's actor was lost")
                 return
             }

@@ -442,10 +442,7 @@ final class GatedLoginTransport: HTTPTransport {
         #expect(result == .success(.trusted))
         #expect(transport.requests("SYNO.API.Auth login").first?["passwd"] == "typed")
         // The logout follows the result (#68).
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while transport.requests("SYNO.API.Auth logout").isEmpty, ContinuousClock.now < deadline {
-            await Task.yield()
-        }
+        await eventually("the logout is sent") { !transport.requests("SYNO.API.Auth logout").isEmpty }
         #expect(transport.requests("SYNO.API.Auth logout").count == 1)
     }
 
@@ -486,11 +483,7 @@ final class GatedLoginTransport: HTTPTransport {
             }
         }
         // Wait until the login is on the wire, then close while it is in flight.
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while !transport.loginWaiting {
-            try #require(ContinuousClock.now < deadline, "the login was never sent")
-            await Task.yield()
-        }
+        guard await eventually("the login is sent", { transport.loginWaiting }) else { return }
         await client.close()
         transport.open()
         #expect(await call.value == .closed)

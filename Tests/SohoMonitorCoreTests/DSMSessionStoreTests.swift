@@ -42,15 +42,6 @@ private final class HeldTransport: HTTPTransport {
     }
 }
 
-/// Waits for a condition reached by another task; fails the test after 5 s.
-private func wait(_ what: Comment, until condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while !condition() {
-        try #require(ContinuousClock.now < deadline, what)
-        await Task.yield()
-    }
-}
-
 private func nas(sid: String = "SID-1") -> StubTransport {
     let transport = StubTransport()
     transport.on("SYNO.API.Info query", json: DSMFixtures.info)
@@ -78,9 +69,9 @@ private func info(_ client: DSMClient) async throws {
             config: config, password: "typed", transport: transport, store: DSMSessionStore())
         #expect(result == .success(.trusted))
         #expect(transport.stub.requests("SYNO.API.Auth logout").isEmpty)
-        try await wait("the logout was never sent") { transport.holding }
+        guard await eventually("the logout is sent", { transport.holding }) else { return }
         transport.open()
-        try await wait("the logout never reached the NAS") {
+        await eventually("the logout reaches the NAS") {
             transport.stub.requests("SYNO.API.Auth logout").count == 1
         }
     }
@@ -285,9 +276,9 @@ private func info(_ client: DSMClient) async throws {
         let store = DSMSessionStore()
         let client = client(transport, store: store)
         let login = Task { try? await client.login() }
-        try await wait("the login was never sent") { transport.holding }
+        guard await eventually("the login is sent", { transport.holding }) else { return }
         let quit = Task { await store.closeAll(within: bound, clock: ManualClock()) }
-        try await wait("quitting never started") { store.isQuitting }
+        guard await eventually("quitting starts", { store.isQuitting }) else { return }
         transport.open()
         await quit.value
         await login.value
@@ -303,7 +294,7 @@ private func info(_ client: DSMClient) async throws {
         let store = DSMSessionStore()
         let client = client(transport, store: store)
         let call = Task { try? await info(client) }
-        try await wait("the call was never sent") { transport.holding }
+        guard await eventually("the call is sent", { transport.holding }) else { return }
         await store.closeAll(within: bound, clock: ManualClock())
         let sent = stub.requests.count
         transport.open()
@@ -315,7 +306,7 @@ private func info(_ client: DSMClient) async throws {
         let transport = HeldTransport("logout", nas())
         let store = DSMSessionStore()
         _ = await SynologyConnection.test(config: config, password: "typed", transport: transport, store: store)
-        try await wait("the logout was never sent") { transport.holding }
+        guard await eventually("the logout is sent", { transport.holding }) else { return }
         let done = Mutex(false)
         let quit = Task {
             await store.closeAll(within: bound, clock: ManualClock())
@@ -340,7 +331,7 @@ private func info(_ client: DSMClient) async throws {
             done.withLock { $0 = true }
         }
         await clock.waitForSleeper()
-        try await wait("the logout was never sent") { transport.holding }
+        guard await eventually("the logout is sent", { transport.holding }) else { return }
         clock.advance(by: bound - .milliseconds(1))
         for _ in 0..<100 { await Task.yield() }
         #expect(!done.withLock { $0 })
@@ -354,7 +345,7 @@ private func info(_ client: DSMClient) async throws {
         let store = DSMSessionStore()
         let client = client(transport, store: store)
         let login = Task { try? await client.login() }
-        try await wait("the login was never sent") { transport.holding }
+        guard await eventually("the login is sent", { transport.holding }) else { return }
         let quit = Task { await store.closeAll(within: bound, clock: ManualClock()) }
         for _ in 0..<100 { await Task.yield() }
         transport.open()
@@ -369,7 +360,7 @@ private func info(_ client: DSMClient) async throws {
         let store = DSMSessionStore()
         let client = client(transport, store: store)
         let login = Task { try? await client.login() }
-        try await wait("the discovery was never sent") { transport.holding }
+        guard await eventually("the discovery is sent", { transport.holding }) else { return }
         await store.closeAll(within: bound, clock: ManualClock())
         transport.open()
         await login.value
